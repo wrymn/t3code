@@ -62,6 +62,8 @@ main() {
   git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || fail "Upstream tag $tag not found"
   [ -z "$(git status --porcelain)" ] || fail "Release worktree $fork_dir has uncommitted changes"
 
+  install_merge_drivers
+
   echo "@progress 5"
   # Rebuilt from the tag each time, so deleting a fork/* branch drops that
   # feature and the version label always matches the upstream source.
@@ -129,11 +131,115 @@ fail() {
 }
 
 merge() {
-  if ! git merge --no-edit "$1" >>"$log" 2>&1; then
+  if ! T3CODE_FORK_UPDATE=1 git merge --no-edit "$1" >>"$log" 2>&1; then
     conflicts=$(git diff --name-only --diff-filter=U | head -n 5 | tr '\n' ' ')
     git merge --abort >/dev/null 2>&1
     fail "$1 conflicts with $tag in: $conflicts. Merge $tag into $1, resolve, commit, then update again."
   fi
+}
+
+# Drivers live in the shared git dir, so they also apply to merges done by hand.
+#
+# fork-i18n: upstream and fork branches both append keys at the end of the translation
+# catalogs, so a line merge conflicts on every nightly. It merges them by top-level key,
+# keeping each entry's text as formatted, and falls back to a line merge when one key
+# changed on both sides.
+#
+# fork-tests: the build never reads test files, so during an update a conflicting test file
+# keeps the version already merged and the branch's change to it waits for the next manual
+# merge of the tag. Outside an update it is an ordinary line merge.
+install_merge_drivers() {
+  tests_driver="$common_dir/fork-merge-tests.sh"
+  cat >"$tests_driver" <<'EOF'
+merged=$(mktemp) || exit 1
+cp "$2" "$merged"
+if git merge-file -L ours -L base -L theirs "$merged" "$1" "$3"; then
+  mv "$merged" "$2"
+  exit 0
+fi
+if [ -n "${T3CODE_FORK_UPDATE:-}" ]; then
+  rm -f "$merged"
+  echo "fork-tests: kept the already merged $4; this branch's change to it was skipped" >&2
+  exit 0
+fi
+mv "$merged" "$2"
+exit 1
+EOF
+  git config merge.fork-tests.driver "sh '$tests_driver' %O %A %B %P"
+
+  driver="$common_dir/fork-merge-i18n.mjs"
+  cat >"$driver" <<'EOF'
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+
+const [basePath, oursPath, theirsPath] = process.argv.slice(2);
+
+function entries(path) {
+  const lines = NodeFS.readFileSync(path, "utf8").split("\n");
+  if (lines[0] !== "{") return null;
+  const map = new Map();
+  let key = null;
+  let block = [];
+  const flush = () => key !== null && map.set(key, block.join("\n").replace(/,$/, ""));
+  for (const line of lines.slice(1)) {
+    const start = /^ {2}("(?:[^"\\]|\\.)*"):/.exec(line);
+    if (start) {
+      flush();
+      key = start[1];
+      block = [line];
+    } else if (line === "}") {
+      flush();
+      return map;
+    } else if (key !== null) block.push(line);
+    else if (line.trim() !== "") return null;
+  }
+  return null;
+}
+
+function merge(base, ours, theirs) {
+  const out = new Map();
+  for (const [key, mine] of ours) {
+    const was = base.get(key);
+    const other = theirs.get(key);
+    if (other === undefined) {
+      if (was === undefined) out.set(key, mine);
+      else if (was !== mine) return null;
+    } else if (mine === other || other === was) out.set(key, mine);
+    else if (mine === was) out.set(key, other);
+    else return null;
+  }
+  for (const [key, other] of theirs) {
+    if (ours.has(key)) continue;
+    const was = base.get(key);
+    if (was === undefined) out.set(key, other);
+    else if (was !== other) return null;
+  }
+  return out;
+}
+
+function lineMerge() {
+  try {
+    NodeChildProcess.execFileSync("git", ["merge-file", "-L", "ours", "-L", "base", "-L", "theirs", oursPath, basePath, theirsPath]);
+    process.exit(0);
+  } catch {
+    process.exit(1);
+  }
+}
+
+const [base, ours, theirs] = [basePath, oursPath, theirsPath].map(entries);
+const merged = base && ours && theirs ? merge(base, ours, theirs) : null;
+if (!merged) lineMerge();
+const text = merged.size === 0 ? "{}\n" : `{\n${[...merged.values()].join(",\n")}\n}\n`;
+JSON.parse(text);
+NodeFS.writeFileSync(oursPath, text);
+EOF
+  git config merge.fork-i18n.driver "node '$driver' %O %A %B"
+
+  mkdir -p "$common_dir/info"
+  for rule in '**/i18n/translations/*.json merge=fork-i18n' '*.test.ts merge=fork-tests' \
+    '*.test.tsx merge=fork-tests'; do
+    grep -qsxF "$rule" "$common_dir/info/attributes" || echo "$rule" >>"$common_dir/info/attributes"
+  done
 }
 
 main "$@"; exit $?
