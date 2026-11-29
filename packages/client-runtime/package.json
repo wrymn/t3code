@@ -503,6 +503,10 @@
       "types": "./src/state/vcs.ts",
       "default": "./src/state/vcs.ts"
     },
+    "./state/vcs-staging": {
+      "types": "./src/state/vcsStaging.ts",
+      "default": "./src/state/vcsStaging.ts"
+    },
     "./work-log/user-input": {
       "types": "./src/work-log/userInput.ts",
       "default": "./src/work-log/userInput.ts"

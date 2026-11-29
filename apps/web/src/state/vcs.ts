@@ -3,13 +3,17 @@ import {
   createVcsEnvironmentAtoms,
   createVcsStatusRevalidationAtomFamily,
 } from "@t3tools/client-runtime/state/vcs";
+import { withVcsStaging } from "@t3tools/client-runtime/state/vcs-staging";
 import * as Equal from "effect/Equal";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { subscribeDocumentReturn } from "../lib/documentActivity";
 
-export const vcsEnvironment = createVcsEnvironmentAtoms(connectionAtomRuntime);
+export const vcsEnvironment = withVcsStaging(
+  connectionAtomRuntime,
+  createVcsEnvironmentAtoms(connectionAtomRuntime),
+);
 export const vcsActionManager = createVcsActionManager(connectionAtomRuntime);
 
 /** Only what a chat view reads, so changing file counts don't re-render it on every edit. */
