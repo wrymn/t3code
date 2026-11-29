@@ -100,6 +100,7 @@ describe("staging status", () => {
           [WS_METHODS.vcsGetStagingStatus]: () => Effect.sync(() => ++reads),
           [WS_METHODS.vcsStagePaths]: () => Effect.void,
           [WS_METHODS.vcsDiscardPaths]: () => Effect.void,
+          [WS_METHODS.vcsRefreshStatus]: () => Effect.succeed({}),
           [WS_METHODS.subscribeVcsStatus]: () => Stream.fromQueue(statusEvents),
         } as unknown as WsRpcProtocolClient;
         const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
@@ -173,11 +174,13 @@ describe("staging status", () => {
           input: { cwd: "/repo", paths: ["a"] },
         });
         expect(yield* read).toBe(3);
+        yield* atoms.refreshStatus.run(registry, target);
+        expect(yield* read).toBe(4);
 
         // `git add` outside T3 Code changes the index but not the working-tree totals.
         yield* Queue.offer(statusEvents, local("index-2"));
         yield* indexRevisionSeen("index-2");
-        expect(yield* read).toBe(4);
+        expect(yield* read).toBe(5);
       }),
     ),
   );
