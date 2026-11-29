@@ -14,7 +14,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
-import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
 import { ThreadHeader } from "./ThreadHeader";
 

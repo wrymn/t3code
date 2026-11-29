@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { VcsHookFailure } from "@t3tools/client-runtime/state/vcs";
+import type { VcsHookFailure } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

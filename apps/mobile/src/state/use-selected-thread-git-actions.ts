@@ -9,8 +9,8 @@ import {
   type RunVcsStackedActionInput,
   type VcsActionOperation,
   type VcsRef,
-  isVcsActionHookRejectedError,
 } from "@t3tools/client-runtime/state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,

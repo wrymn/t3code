@@ -7,9 +7,9 @@ import {
 import {
   changeRequestTerminologyFor,
   requiresDefaultBranchConfirmation,
-  isVcsActionHookRejectedError,
   VcsActionRemoteFailureError,
 } from "@t3tools/client-runtime/state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import type {
   EnvironmentId,
   ReviewDiffFileContentsInput,

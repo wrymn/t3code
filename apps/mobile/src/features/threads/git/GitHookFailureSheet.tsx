@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { VcsHookFailure } from "@t3tools/client-runtime/state/vcs";
+import type { VcsHookFailure } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import { AuthSourceControlWriteScope } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";

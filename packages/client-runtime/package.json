@@ -507,6 +507,10 @@
       "types": "./src/state/vcsStaging.ts",
       "default": "./src/state/vcsStaging.ts"
     },
+    "./state/vcs-hook-failure": {
+      "types": "./src/state/vcsHookFailure.ts",
+      "default": "./src/state/vcsHookFailure.ts"
+    },
     "./work-log/user-input": {
       "types": "./src/work-log/userInput.ts",
       "default": "./src/work-log/userInput.ts"
