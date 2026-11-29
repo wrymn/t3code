@@ -168,7 +168,12 @@ function harness(
 /** A commit whose `hookName` hook exits 2, failing the action in `phase`, then the RPC error. */
 function rejectedCommit(
   input: GitRunStackedActionInput,
-  options: { readonly hookName: string; readonly phase: "commit" | "push"; readonly text: string },
+  options: {
+    readonly hookName: string;
+    readonly phase: "commit" | "push";
+    readonly text: string;
+    readonly rpcFails?: boolean;
+  },
 ) {
   const base = { actionId: input.actionId, cwd, action: input.action };
   return Stream.fromIterable<GitActionProgressEvent>([
@@ -192,9 +197,11 @@ function rejectedCommit(
     { ...base, kind: "action_failed", phase: options.phase, message: "hook failed do-not-log" },
   ]).pipe(
     Stream.concat(
-      Stream.fail(
-        new GitCommandError({ operation: "commit", command: "git", cwd, detail: "failed" }),
-      ),
+      options.rpcFails === false
+        ? Stream.empty
+        : Stream.fail(
+            new GitCommandError({ operation: "commit", command: "git", cwd, detail: "failed" }),
+          ),
     ),
   );
 }
@@ -225,6 +232,7 @@ describe("vcs hook failures", () => {
         { hookName: "pre-commit", phase: "commit" },
         { hookName: "post-commit", phase: "commit" },
         { hookName: "pre-commit", phase: "push" },
+        { hookName: "commit-msg", phase: "commit", rpcFails: false },
       ] as const;
       let index = 0;
       const { manager, registry } = yield* harness((input) =>
@@ -263,6 +271,13 @@ describe("vcs hook failures", () => {
         "Source control action 'commit_push' failed during push.",
       );
       expect(registry.get(manager.hookFailureAtom)).toBeNull();
+
+      // A stream that ends cleanly after the failure event still reports the hook.
+      expect(yield* runOnce("clean-end")).toMatchObject({
+        _tag: "VcsActionHookRejectedError",
+        hookName: "commit-msg",
+      });
+      expect(registry.get(manager.hookFailureAtom)?.canSkipVerification).toBe(true);
     }),
   );
 

@@ -123,9 +123,9 @@ type RunStackedActionCommand = AtomCommand<
 >;
 
 /**
- * Adds commit hook failures to a VCS action manager: a commit a hook rejected fails with
- * `VcsActionHookRejectedError` and is kept, with the hook's output, for a one-shot retry.
- * Everything is read from the progress events the manager already reports.
+ * Adds commit hook failures to a VCS action manager, read from the progress it forwards. It
+ * forwards progress only while the action owns the target's state, so a rejection after
+ * another operation took that state over is reported as the plain failure.
  */
 export function withVcsHookFailures<
   M extends {
