@@ -4,7 +4,7 @@ import type { VcsHookFailure } from "@t3tools/client-runtime/state/vcs-hook-fail
 import { AuthSourceControlWriteScope } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
-import { useGT } from "gt-react-native";
+import { part, plural, useGT } from "gt-react-native";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -68,14 +68,14 @@ function GitHookFailureSheet({ failure }: { failure: VcsHookFailure }) {
     showGitActionResult({
       threadRef,
       type: "error",
-      title: gt("Commit failed"),
-      description: error instanceof Error ? error.message : gt("Git action failed."),
+      title: gt`Commit failed`,
+      description: error instanceof Error ? error.message : gt`Git action failed.`,
     });
   };
 
   return (
     <Sheet
-      title={gt("Commit blocked")}
+      title={gt`Commit blocked`}
       onClose={() => vcsActionManager.dismissHookFailure(appAtomRegistry)}
     >
       <ScrollView
@@ -85,36 +85,37 @@ function GitHookFailureSheet({ failure }: { failure: VcsHookFailure }) {
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 }}
       >
         <Text className="pb-4 text-sm text-foreground-muted" numberOfLines={1}>
-          {gt("{hook} hook · {repository}", { hook: failure.hookName, repository })}
+          {gt`${{ hook: failure.hookName }} hook · ${{ repository }}`}
         </Text>
         <View className="overflow-hidden rounded-xl bg-card-alt p-3">
           <View className="flex-row justify-between gap-3 pb-2">
             <Text className="text-xs text-foreground-muted">
-              {gt("Hook output · exit {code}", { code: failure.exitCode })}
+              {gt`Hook output · exit ${{ code: failure.exitCode }}`}
             </Text>
             {failure.transcript.droppedLines > 0 ? (
               <Text className="text-xs text-foreground-muted">
-                {gt(
-                  "{count, plural, one {{count} earlier line trimmed} other {{count} earlier lines trimmed}}",
+                {gt`${plural(
                   { count: failure.transcript.droppedLines },
-                )}
+                  {
+                    one: part`${{ count: failure.transcript.droppedLines }} earlier line trimmed`,
+                    other: part`${{ count: failure.transcript.droppedLines }} earlier lines trimmed`,
+                  },
+                )}`}
               </Text>
             ) : null}
           </View>
           <Text
             selectable
-            accessibilityLabel={gt("{hook} hook output", { hook: failure.hookName })}
+            accessibilityLabel={gt`${{ hook: failure.hookName }} hook output`}
             className="font-mono text-xs text-foreground"
           >
-            {output || gt("The hook printed no output.")}
+            {output || gt`The hook printed no output.`}
           </Text>
         </View>
         <Text className="pt-4 text-xs text-foreground-muted">
           {failure.canSkipVerification
-            ? gt(
-                "Skipping verification bypasses all pre-commit and commit-message checks for this commit, including asset-lock checks.",
-              )
-            : gt("{hook} cannot be skipped.", { hook: failure.hookName })}
+            ? gt`Skipping verification bypasses all pre-commit and commit-message checks for this commit, including asset-lock checks.`
+            : gt`${{ hook: failure.hookName }} cannot be skipped.`}
         </Text>
       </ScrollView>
       <View
@@ -122,7 +123,7 @@ function GitHookFailureSheet({ failure }: { failure: VcsHookFailure }) {
         style={{ paddingBottom: Math.max(16, insets.bottom) }}
       >
         <Button
-          label={gt("Retry")}
+          label={gt`Retry`}
           tone="primary"
           fullWidth
           loading={retrying !== null && !retrying.noVerify}
@@ -131,8 +132,8 @@ function GitHookFailureSheet({ failure }: { failure: VcsHookFailure }) {
         />
         {failure.canSkipVerification ? (
           <Button
-            label={gt("Skip checks and commit")}
-            accessibilityHint={gt("Commits without running pre-commit and commit-message checks")}
+            label={gt`Skip checks and commit`}
+            accessibilityHint={gt`Commits without running pre-commit and commit-message checks`}
             tone="secondary"
             fullWidth
             loading={retrying?.noVerify === true}

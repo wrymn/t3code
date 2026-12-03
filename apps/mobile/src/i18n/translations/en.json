@@ -229,17 +229,26 @@
   "e290137d462c8040": "The quick brown fox jumps over the lazy dog.",
   "db6e935f737ae3c0": "Messages, labels, and headings scale with this size.",
   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "ef50a5946df6e772": "Commit failed",
-  "9e741e2e8af2ce49": "Commit blocked",
-  "1bbdddf9941f4eb6": "{hook} hook · {repository}",
-  "bda1e46aa89b4ab6": "Hook output · exit {code}",
-  "9962f95218ce6bf3": "{count, plural, one {{count} earlier line trimmed} other {{count} earlier lines trimmed}}",
-  "7418784860fd88b9": "{hook} hook output",
-  "731d1300546aff8d": "The hook printed no output.",
-  "8bef62cf5b3069d9": "Skipping verification bypasses all pre-commit and commit-message checks for this commit, including asset-lock checks.",
-  "bb1a1fd2c436f26d": "{hook} cannot be skipped.",
-  "3063bceefe65c3b2": "Skip checks and commit",
-  "bbbd3026035e5bfe": "Commits without running pre-commit and commit-message checks",
+  "d3c470066731cb17": "Commit failed",
+  "6f78e307b0f7fceb": "Commit blocked",
+  "0031df05d34e2d1c": [["hook"], " hook · ", ["repository"]],
+  "ea872e382a430154": ["Hook output · exit ", ["code"]],
+  "65ab16b49ced57ad": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " earlier line trimmed"],
+        "other": [["count"], " earlier lines trimmed"]
+      }
+    ]
+  ],
+  "b0541d61c5821b78": [["hook"], " hook output"],
+  "057382685b47ade4": "The hook printed no output.",
+  "d0ab5bbae977a59d": "Skipping verification bypasses all pre-commit and commit-message checks for this commit, including asset-lock checks.",
+  "c092ee750f3fe871": [["hook"], " cannot be skipped."],
+  "fbfd50d641979405": "Skip checks and commit",
+  "7a9cfc167adb338e": "Commits without running pre-commit and commit-message checks",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread on ", ["machine"]],

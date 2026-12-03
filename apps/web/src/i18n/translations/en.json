@@ -31,7 +31,6 @@
   "0835c108d19201de": "Run on",
   "b969a1b480d68ad4": "Workspace",
   "6175dd43131634a3": "Use template",
-  "91d31c02c96f48bb": "Open staging",
   "1fe6afb5ec4534b7": "Setup Required",
   "dbc0288da29ce1d4": "Searching messages…",
   "360702bf29668cf7": "Loading folders...",
@@ -152,7 +151,6 @@
   "764dfb165791b02e": "Updating…",
   "d3ce1a00115898a6": "Update all",
   "158a785cabe10dda": "Workspace panel",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Open a surface",
   "15c3625e1fb38d6f": "Scroll tabs left",
   "9d797b98df95cd23": "Scroll tabs right",
@@ -222,7 +220,6 @@
   "c9f0735ef91f895b": "The project is still available. Try opening the draft again.",
   "b3036052b23a9f21": "Could not open the link",
   "dc06ede61ff5d1cc": "Restore device defaults",
-  "860fb0afc028cdf7": "This environment's T3 Code server is too old for this feature. Update T3 Code there.",
   "f1002e7e5d33605c": "Use a sign-in code instead",
   "5913b58cf86d9b58": "Use another account",
   "1017e5f07acb58b8": "Close this page and start the sign-in again from your agent.",
@@ -1021,7 +1018,6 @@
   "a2d95d39d3398bda": "Credential rejected",
   "9eae463720500113": "Stored on the server.",
   "b6e27ab2537ef874": "Create one",
-  "090ed64f2187deae": "Staging: Toggle",
   "64b7e0256ef5677d": "T3 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
   "be1f3ea0fa490562": "The most recent matching binding wins when both conditions can apply.",
   "bc73d7a0c9ccc021": "Fix the expression above to continue editing visually.",
@@ -21966,5 +21962,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Open staging",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "This environment's T3 Code server is too old for this feature. Update T3 Code there.",
+  "09383fba6a61afd3": "Staging: Toggle"
 }

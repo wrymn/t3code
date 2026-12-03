@@ -31,7 +31,6 @@
   "0835c108d19201de": "Ejecutar en",
   "b969a1b480d68ad4": "Espacio de trabajo",
   "6175dd43131634a3": "Usar plantilla",
-  "91d31c02c96f48bb": "Abrir staging",
   "1fe6afb5ec4534b7": "Configuración necesaria",
   "dbc0288da29ce1d4": "Buscando mensajes…",
   "360702bf29668cf7": "Cargando carpetas...",
@@ -152,7 +151,6 @@
   "764dfb165791b02e": "Actualizando…",
   "d3ce1a00115898a6": "Actualizar todo",
   "158a785cabe10dda": "Panel de trabajo",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Abrir una vista",
   "15c3625e1fb38d6f": "Desplazar pestañas a la izquierda",
   "9d797b98df95cd23": "Desplazar pestañas a la derecha",
@@ -222,7 +220,6 @@
   "c9f0735ef91f895b": "El proyecto sigue disponible. Vuelve a intentar abrir el borrador.",
   "b3036052b23a9f21": "No se pudo abrir el enlace",
   "dc06ede61ff5d1cc": "Restaurar los valores predeterminados del dispositivo",
-  "860fb0afc028cdf7": "El servidor de T3 Code de este entorno es demasiado antiguo para esta función. Actualiza T3 Code allí.",
   "f1002e7e5d33605c": "Usar un código de inicio de sesión",
   "5913b58cf86d9b58": "Usar otra cuenta",
   "1017e5f07acb58b8": "Cierra esta página y vuelve a iniciar sesión desde tu agente.",
@@ -1021,7 +1018,6 @@
   "a2d95d39d3398bda": "Credencial rechazada",
   "9eae463720500113": "Guardado en el servidor.",
   "b6e27ab2537ef874": "Crear uno",
-  "090ed64f2187deae": "Staging: alternar",
   "64b7e0256ef5677d": "T3 Code aún no reconoce esta condición. Se puede guardar, pero puede que no coincida a menos que el runtime la proporcione.",
   "be1f3ea0fa490562": "Si ambas condiciones pueden aplicarse, gana el atajo coincidente más reciente.",
   "bc73d7a0c9ccc021": "Corrige la expresión de arriba para seguir editando visualmente.",
@@ -22256,5 +22252,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Abrir staging",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "El servidor de T3 Code de este entorno es demasiado antiguo para esta función. Actualiza T3 Code allí.",
+  "09383fba6a61afd3": "Staging: alternar"
 }

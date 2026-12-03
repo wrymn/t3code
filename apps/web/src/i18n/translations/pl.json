@@ -31,7 +31,6 @@
   "0835c108d19201de": "Uruchom na",
   "b969a1b480d68ad4": "Workspace",
   "6175dd43131634a3": "Użyj szablonu",
-  "91d31c02c96f48bb": "Otwórz staging",
   "1fe6afb5ec4534b7": "Wymagana konfiguracja",
   "dbc0288da29ce1d4": "Przeszukiwanie wiadomości…",
   "360702bf29668cf7": "Wczytywanie folderów...",
@@ -60,8 +59,6 @@
   "8637f52504a3e1d3": "Uśpij",
   "07ec9dca9507f98f": "Wykonaj ponownie nagraną turę",
   "de57709b5c104ab0": "Wymaga projektu i dostawcy Replay (dev), które uruchamiają serwery deweloperskie.",
-  "6b638c82b90e3623": "Otwórz {filePath} w karcie",
-  "3fecb9248dda808f": "Otwórz plik w karcie",
   "3e9ddb26c2c59bcc": "Zmiany",
   "d293587abc871e7c": "Niezcommitowane",
   "8f3906e1adcda127": "Ostatnia tura",
@@ -154,7 +151,6 @@
   "764dfb165791b02e": "Aktualizowanie…",
   "d3ce1a00115898a6": "Zaktualizuj wszystkie",
   "158a785cabe10dda": "Panel obszaru roboczego",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Otwórz powierzchnię",
   "15c3625e1fb38d6f": "Przewiń karty w lewo",
   "9d797b98df95cd23": "Przewiń karty w prawo",
@@ -224,7 +220,6 @@
   "c9f0735ef91f895b": "Projekt jest nadal dostępny. Spróbuj otworzyć szkic ponownie.",
   "b3036052b23a9f21": "Nie udało się otworzyć linku",
   "dc06ede61ff5d1cc": "Przywróć ustawienia domyślne urządzenia",
-  "860fb0afc028cdf7": "Serwer T3 Code w tym środowisku jest za stary na tę funkcję. Zaktualizuj tam T3 Code.",
   "f1002e7e5d33605c": "Użyj zamiast tego kodu logowania",
   "5913b58cf86d9b58": "Użyj innego konta",
   "1017e5f07acb58b8": "Zamknij tę stronę i rozpocznij logowanie ponownie ze swojego agenta.",
@@ -1023,7 +1018,6 @@
   "a2d95d39d3398bda": "Poświadczenie odrzucone",
   "9eae463720500113": "Przechowywane na serwerze.",
   "b6e27ab2537ef874": "Utwórz jeden",
-  "090ed64f2187deae": "Staging: Przełącz",
   "64b7e0256ef5677d": "T3 Code nie rozpoznaje jeszcze tego warunku. Da się go zapisać, ale może nie pasować, dopóki nie zapewni go środowisko uruchomieniowe.",
   "be1f3ea0fa490562": "Gdy oba warunki mogą wystąpić, wygrywa najnowszy pasujący skrót.",
   "bc73d7a0c9ccc021": "Popraw powyższe wyrażenie, aby dalej edytować wizualnie.",
@@ -23866,5 +23860,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Otwórz staging",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "Serwer T3 Code w tym środowisku jest za stary na tę funkcję. Zaktualizuj tam T3 Code.",
+  "09383fba6a61afd3": "Staging: Przełącz"
 }

@@ -31,7 +31,6 @@
   "0835c108d19201de": "Executar em",
   "b969a1b480d68ad4": "Workspace",
   "6175dd43131634a3": "Usar modelo",
-  "91d31c02c96f48bb": "Abrir staging",
   "1fe6afb5ec4534b7": "Configuração necessária",
   "dbc0288da29ce1d4": "Pesquisando mensagens…",
   "360702bf29668cf7": "Carregando pastas...",
@@ -152,7 +151,6 @@
   "764dfb165791b02e": "Atualizando…",
   "d3ce1a00115898a6": "Atualizar tudo",
   "158a785cabe10dda": "Painel do workspace",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Abrir uma superfície",
   "15c3625e1fb38d6f": "Rolar abas para a esquerda",
   "9d797b98df95cd23": "Rolar abas para a direita",
@@ -222,7 +220,6 @@
   "c9f0735ef91f895b": "O projeto continua disponível. Tente abrir o rascunho novamente.",
   "b3036052b23a9f21": "Não foi possível abrir o link",
   "dc06ede61ff5d1cc": "Restaurar padrões do dispositivo",
-  "860fb0afc028cdf7": "O servidor do T3 Code deste ambiente é antigo demais para este recurso. Atualize o T3 Code nele.",
   "f1002e7e5d33605c": "Usar um código de login",
   "5913b58cf86d9b58": "Usar outra conta",
   "1017e5f07acb58b8": "Feche esta página e inicie o login novamente pelo seu agente.",
@@ -1021,7 +1018,6 @@
   "a2d95d39d3398bda": "Credencial recusada",
   "9eae463720500113": "Armazenado no servidor.",
   "b6e27ab2537ef874": "Criar um",
-  "090ed64f2187deae": "Staging: alternar",
   "64b7e0256ef5677d": "O T3 Code ainda não reconhece esta condição. Ela pode ser salva, mas talvez não corresponda a menos que o runtime a forneça.",
   "be1f3ea0fa490562": "O atalho correspondente mais recente vence quando as duas condições se aplicam.",
   "bc73d7a0c9ccc021": "Corrija a expressão acima para continuar editando visualmente.",
@@ -22270,5 +22266,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Abrir staging",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "O servidor do T3 Code deste ambiente é antigo demais para este recurso. Atualize o T3 Code nele.",
+  "09383fba6a61afd3": "Staging: alternar"
 }

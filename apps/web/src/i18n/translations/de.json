@@ -31,7 +31,6 @@
   "0835c108d19201de": "Ausführen auf",
   "b969a1b480d68ad4": "Arbeitsbereich",
   "6175dd43131634a3": "Vorlage verwenden",
-  "91d31c02c96f48bb": "Staging öffnen",
   "1fe6afb5ec4534b7": "Einrichtung erforderlich",
   "dbc0288da29ce1d4": "Nachrichten werden durchsucht…",
   "360702bf29668cf7": "Ordner werden geladen...",
@@ -152,7 +151,6 @@
   "764dfb165791b02e": "Wird aktualisiert…",
   "d3ce1a00115898a6": "Alle aktualisieren",
   "158a785cabe10dda": "Arbeitsbereichspanel",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Eine Ansicht öffnen",
   "15c3625e1fb38d6f": "Tabs nach links scrollen",
   "9d797b98df95cd23": "Tabs nach rechts scrollen",
@@ -222,7 +220,6 @@
   "c9f0735ef91f895b": "Das Projekt ist noch verfügbar. Versuche, den Entwurf erneut zu öffnen.",
   "b3036052b23a9f21": "Der Link konnte nicht geöffnet werden",
   "dc06ede61ff5d1cc": "Gerätestandards wiederherstellen",
-  "860fb0afc028cdf7": "Der T3 Code-Server dieser Umgebung ist für diese Funktion zu alt. Aktualisiere T3 Code dort.",
   "f1002e7e5d33605c": "Stattdessen einen Anmeldecode verwenden",
   "5913b58cf86d9b58": "Anderes Konto verwenden",
   "1017e5f07acb58b8": "Schließe diese Seite und starte die Anmeldung erneut über deinen Agenten.",
@@ -1021,7 +1018,6 @@
   "a2d95d39d3398bda": "Anmeldedaten abgelehnt",
   "9eae463720500113": "Auf dem Server gespeichert.",
   "b6e27ab2537ef874": "Erstellen",
-  "090ed64f2187deae": "Staging: Umschalten",
   "64b7e0256ef5677d": "T3 Code erkennt diese Bedingung noch nicht. Sie kann trotzdem gespeichert werden, greift aber möglicherweise nicht, sofern die Laufzeit sie nicht bereitstellt.",
   "be1f3ea0fa490562": "Wenn beide Bedingungen zutreffen können, gewinnt die zuletzt passende Zuweisung.",
   "bc73d7a0c9ccc021": "Korrigiere den Ausdruck oben, um visuell weiterzubearbeiten.",
@@ -22324,5 +22320,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Staging öffnen",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "Der T3 Code-Server dieser Umgebung ist für diese Funktion zu alt. Aktualisiere T3 Code dort.",
+  "09383fba6a61afd3": "Staging: Umschalten"
 }

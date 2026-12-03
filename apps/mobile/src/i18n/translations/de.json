@@ -229,17 +229,26 @@
   "e290137d462c8040": "Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich.",
   "db6e935f737ae3c0": "Nachrichten, Labels und Überschriften skalieren mit dieser Größe.",
   "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "ef50a5946df6e772": "Commit fehlgeschlagen",
-  "9e741e2e8af2ce49": "Commit blockiert",
-  "1bbdddf9941f4eb6": "{hook}-Hook · {repository}",
-  "bda1e46aa89b4ab6": "Hook-Ausgabe · Exit {code}",
-  "9962f95218ce6bf3": "{count, plural, one {{count} frühere Zeile gekürzt} other {{count} frühere Zeilen gekürzt}}",
-  "7418784860fd88b9": "Ausgabe des {hook}-Hooks",
-  "731d1300546aff8d": "Der Hook hat keine Ausgabe erzeugt.",
-  "8bef62cf5b3069d9": "Das Überspringen der Prüfung umgeht alle Pre-Commit- und Commit-Message-Prüfungen für diesen Commit, einschließlich Asset-Lock-Prüfungen.",
-  "bb1a1fd2c436f26d": "{hook} kann nicht übersprungen werden.",
-  "3063bceefe65c3b2": "Prüfungen überspringen und committen",
-  "bbbd3026035e5bfe": "Committet ohne Pre-Commit- und Commit-Message-Prüfungen",
+  "d3c470066731cb17": "Commit fehlgeschlagen",
+  "6f78e307b0f7fceb": "Commit blockiert",
+  "0031df05d34e2d1c": [["hook"], "-Hook · ", ["repository"]],
+  "ea872e382a430154": ["Hook-Ausgabe · Exit ", ["code"]],
+  "65ab16b49ced57ad": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " frühere Zeile gekürzt"],
+        "other": [["count"], " frühere Zeilen gekürzt"]
+      }
+    ]
+  ],
+  "b0541d61c5821b78": ["Ausgabe des ", ["hook"], "-Hooks"],
+  "057382685b47ade4": "Der Hook hat keine Ausgabe erzeugt.",
+  "d0ab5bbae977a59d": "Das Überspringen der Prüfung umgeht alle Pre-Commit- und Commit-Message-Prüfungen für diesen Commit, einschließlich Asset-Lock-Prüfungen.",
+  "c092ee750f3fe871": [["hook"], " kann nicht übersprungen werden."],
+  "fbfd50d641979405": "Prüfungen überspringen und committen",
+  "7a9cfc167adb338e": "Committet ohne Pre-Commit- und Commit-Message-Prüfungen",
   "58340a699c9ec941": "Nebenchat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread auf ", ["machine"]],

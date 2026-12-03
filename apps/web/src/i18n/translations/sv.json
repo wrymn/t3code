@@ -31,7 +31,6 @@
   "0835c108d19201de": "Kör på",
   "b969a1b480d68ad4": "Arbetsyta",
   "6175dd43131634a3": "Använd mall",
-  "91d31c02c96f48bb": "Öppna staging",
   "1fe6afb5ec4534b7": "Konfiguration krävs",
   "dbc0288da29ce1d4": "Söker i meddelanden…",
   "360702bf29668cf7": "Läser in mappar...",
@@ -152,7 +151,6 @@
   "764dfb165791b02e": "Uppdaterar…",
   "d3ce1a00115898a6": "Uppdatera alla",
   "158a785cabe10dda": "Arbetsytepanel",
-  "d45caff1bb8c308f": "Staging",
   "f8eb9982a2ef2897": "Öppna en yta",
   "15c3625e1fb38d6f": "Rulla flikar åt vänster",
   "9d797b98df95cd23": "Rulla flikar åt höger",
@@ -222,7 +220,6 @@
   "c9f0735ef91f895b": "Projektet är fortfarande tillgängligt. Försök öppna utkastet igen.",
   "b3036052b23a9f21": "Kunde inte öppna länken",
   "dc06ede61ff5d1cc": "Återställ enhetens standardvärden",
-  "860fb0afc028cdf7": "T3 Code-servern i den här miljön är för gammal för den här funktionen. Uppdatera T3 Code där.",
   "f1002e7e5d33605c": "Använd en inloggningskod i stället",
   "5913b58cf86d9b58": "Använd ett annat konto",
   "1017e5f07acb58b8": "Stäng den här sidan och starta inloggningen igen från din agent.",
@@ -1021,7 +1018,6 @@
   "a2d95d39d3398bda": "Autentiseringsuppgiften avvisades",
   "9eae463720500113": "Lagras på servern.",
   "b6e27ab2537ef874": "Skapa en",
-  "090ed64f2187deae": "Staging: växla",
   "64b7e0256ef5677d": "T3 Code känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
   "be1f3ea0fa490562": "Den senaste matchande bindningen vinner när båda villkoren kan gälla.",
   "bc73d7a0c9ccc021": "Rätta uttrycket ovan för att fortsätta redigera visuellt.",
@@ -22120,5 +22116,9 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "bc181e594fa230ab": "Öppna staging",
+  "1a8f58a875a5be73": "Staging",
+  "50d646471c76cbe1": "T3 Code-servern i den här miljön är för gammal för den här funktionen. Uppdatera T3 Code där.",
+  "09383fba6a61afd3": "Staging: växla"
 }

@@ -229,17 +229,26 @@
   "e290137d462c8040": "Portez ce vieux whisky au juge blond qui fume.",
   "db6e935f737ae3c0": "Les messages, libellés et titres s’adaptent à cette taille.",
   "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "ef50a5946df6e772": "Échec du commit",
-  "9e741e2e8af2ce49": "Commit bloqué",
-  "1bbdddf9941f4eb6": "Hook {hook} · {repository}",
-  "bda1e46aa89b4ab6": "Sortie du hook · code {code}",
-  "9962f95218ce6bf3": "{count, plural, one {{count} ligne précédente tronquée} other {{count} lignes précédentes tronquées}}",
-  "7418784860fd88b9": "Sortie du hook {hook}",
-  "731d1300546aff8d": "Le hook n’a produit aucune sortie.",
-  "8bef62cf5b3069d9": "Ignorer la vérification contourne toutes les vérifications pre-commit et de message de commit pour ce commit, y compris celles de verrouillage des ressources.",
-  "bb1a1fd2c436f26d": "{hook} ne peut pas être ignoré.",
-  "3063bceefe65c3b2": "Ignorer les vérifications et committer",
-  "bbbd3026035e5bfe": "Committe sans exécuter les vérifications pre-commit et de message de commit",
+  "d3c470066731cb17": "Échec du commit",
+  "6f78e307b0f7fceb": "Commit bloqué",
+  "0031df05d34e2d1c": ["Hook ", ["hook"], " · ", ["repository"]],
+  "ea872e382a430154": ["Sortie du hook · code ", ["code"]],
+  "65ab16b49ced57ad": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ligne précédente tronquée"],
+        "other": [["count"], " lignes précédentes tronquées"]
+      }
+    ]
+  ],
+  "b0541d61c5821b78": ["Sortie du hook ", ["hook"]],
+  "057382685b47ade4": "Le hook n’a produit aucune sortie.",
+  "d0ab5bbae977a59d": "Ignorer la vérification contourne toutes les vérifications pre-commit et de message de commit pour ce commit, y compris celles de verrouillage des ressources.",
+  "c092ee750f3fe871": [["hook"], " ne peut pas être ignoré."],
+  "fbfd50d641979405": "Ignorer les vérifications et committer",
+  "7a9cfc167adb338e": "Committe sans exécuter les vérifications pre-commit et de message de commit",
   "58340a699c9ec941": "Discussion annexe",
   "ee478f4526b4ca8f": "Fil",
   "e059497cb4d3306a": ["Fil sur ", ["machine"]],

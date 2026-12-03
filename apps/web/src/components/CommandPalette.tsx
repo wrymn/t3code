@@ -1677,7 +1677,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:open-staging",
       searchTerms: ["staging", "stage", "unstage", "commit", "git", "index"],
-      title: gt("Open staging"),
+      title: gt`Open staging`,
       icon: <GitCommitVerticalIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "staging.toggle",
       run: async () => {

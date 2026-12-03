@@ -229,17 +229,26 @@
   "e290137d462c8040": "Flygande bäckasiner söka hwila på mjuka tuvor.",
   "db6e935f737ae3c0": "Meddelanden, etiketter och rubriker skalas med den här storleken.",
   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "ef50a5946df6e772": "Commit misslyckades",
-  "9e741e2e8af2ce49": "Commit blockerad",
-  "1bbdddf9941f4eb6": "{hook}-hook · {repository}",
-  "bda1e46aa89b4ab6": "Hook-utdata · slutkod {code}",
-  "9962f95218ce6bf3": "{count, plural, one {{count} tidigare rad borttagen} other {{count} tidigare rader borttagna}}",
-  "7418784860fd88b9": "Utdata från {hook}-hook",
-  "731d1300546aff8d": "Hooken skrev inte ut något.",
-  "8bef62cf5b3069d9": "Att hoppa över verifieringen kringgår alla pre-commit- och commit-meddelandekontroller för den här commiten, inklusive kontroller av asset-lås.",
-  "bb1a1fd2c436f26d": "{hook} kan inte hoppas över.",
-  "3063bceefe65c3b2": "Hoppa över kontroller och committa",
-  "bbbd3026035e5bfe": "Committar utan att köra pre-commit- och commit-meddelandekontroller",
+  "d3c470066731cb17": "Commit misslyckades",
+  "6f78e307b0f7fceb": "Commit blockerad",
+  "0031df05d34e2d1c": [["hook"], "-hook · ", ["repository"]],
+  "ea872e382a430154": ["Hook-utdata · slutkod ", ["code"]],
+  "65ab16b49ced57ad": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tidigare rad borttagen"],
+        "other": [["count"], " tidigare rader borttagna"]
+      }
+    ]
+  ],
+  "b0541d61c5821b78": ["Utdata från ", ["hook"], "-hook"],
+  "057382685b47ade4": "Hooken skrev inte ut något.",
+  "d0ab5bbae977a59d": "Att hoppa över verifieringen kringgår alla pre-commit- och commit-meddelandekontroller för den här commiten, inklusive kontroller av asset-lås.",
+  "c092ee750f3fe871": [["hook"], " kan inte hoppas över."],
+  "fbfd50d641979405": "Hoppa över kontroller och committa",
+  "7a9cfc167adb338e": "Committar utan att köra pre-commit- och commit-meddelandekontroller",
   "58340a699c9ec941": "Sidochatt",
   "ee478f4526b4ca8f": "Tråd",
   "e059497cb4d3306a": ["Tråd på ", ["machine"]],
