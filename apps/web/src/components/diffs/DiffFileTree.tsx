@@ -1,13 +1,17 @@
 import type { FileTreeRowDecorationContext, GitStatusEntry } from "@pierre/trees";
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
-import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
+import {
+  PIERRE_TREE_UNSAFE_CSS,
+  pierreTreeStyle,
+  titleClippedPierreTreeRow,
+} from "~/pierre-tree-theme";
 
 import {
   areAllDirectoriesExpanded,
@@ -15,22 +19,27 @@ import {
   subscribeOncePerTask,
 } from "../files/fileTreeExpansion";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   buildDiffFileTreeUpdates,
   compareDiffFileTreeEntries,
   collectDirectoryPaths,
   diffFileTreeModel,
-  diffFileTreePositions,
   type DiffFileTreeEntry,
 } from "./diffFileTree.logic";
+import { diffFileTreePositions } from "@t3tools/client-runtime/diff-file-order";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export type { DiffFileTreeEntry } from "./diffFileTree.logic";
 
 const NO_COMMENT_COUNTS: ReadonlyMap<string, number> = new Map();
 
+// Session-only: a remounted tree with the same expansionKey collapses the folders it left collapsed,
+// including folders from later diff pages once they load again.
+const collapsedDirectoriesByExpansionKey = new Map<string, ReadonlyArray<string>>();
+
 interface DiffFileTreeProps {
   readonly entries: ReadonlyArray<DiffFileTreeEntry>;
+  readonly expansionKey?: string | undefined;
   /** Comment totals keyed by entry path; files with a positive total show a comment bubble. */
   readonly commentCounts?: ReadonlyMap<string, number>;
   readonly onSelectFile: (path: string) => void;
@@ -46,6 +55,7 @@ interface DiffFileTreeProps {
 
 export function DiffFileTree({
   entries,
+  expansionKey,
   commentCounts = NO_COMMENT_COUNTS,
   onSelectFile,
   selectedPath = null,
@@ -107,7 +117,10 @@ export function DiffFileTree({
     if (item.kind !== "file") return null;
     const count = commentCounts.get(presented.selectionPath(item.path)) ?? 0;
     if (count === 0) return null;
-    return { icon: "t3-tree-icon-comment", title: count === 1 ? "1 comment" : `${count} comments` };
+    return {
+      icon: "t3-tree-icon-comment",
+      title: gt`${plural({ count }, { one: part`${{ count }} comment`, other: part`${{ count }} comments` })}`,
+    };
   });
 
   const { model } = useFileTree({
@@ -122,6 +135,26 @@ export function DiffFileTree({
     sort: ordering.sort,
     unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
   });
+  // The folders shown under expansionKey that already have their saved state applied.
+  const appliedDirectories = useRef<{ key: string; paths: ReadonlySet<string> } | null>(null);
+  const rememberCollapsedDirectories = useStableCallback(() => {
+    const applied = appliedDirectories.current;
+    if (expansionKey === undefined || applied?.key !== expansionKey) return;
+    // Folders not loaded right now keep their saved state.
+    const collapsed = new Set(collapsedDirectoriesByExpansionKey.get(expansionKey));
+    for (const path of applied.paths) {
+      const directory = model.getItem(path);
+      if (directory === null || !("isExpanded" in directory)) continue;
+      if (directory.isExpanded()) collapsed.delete(path);
+      else collapsed.add(path);
+    }
+    collapsedDirectoriesByExpansionKey.set(expansionKey, [...collapsed]);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records folder collapses from the imperative Pierre file tree model
+  useEffect(
+    () => subscribeOncePerTask(model, rememberCollapsedDirectories),
+    [model, rememberCollapsedDirectories],
+  );
   const allDirectoriesExpanded = useSyncExternalStore(
     (listener) => subscribeOncePerTask(model, listener),
     () => areAllDirectoriesExpanded(model, directoryPaths),
@@ -193,8 +226,21 @@ export function DiffFileTree({
         model.focusPath(nextFocusedPath);
       }
     }
+    if (expansionKey !== undefined) {
+      const applied = appliedDirectories.current;
+      const shown = applied?.key === expansionKey ? applied.paths : new Set<string>();
+      const collapsed = collapsedDirectoriesByExpansionKey.get(expansionKey) ?? [];
+      for (const path of directoryPaths) {
+        if (shown.has(path)) continue;
+        const directory = model.getItem(path);
+        if (directory === null || !("expand" in directory)) continue;
+        if (collapsed.includes(path)) directory.collapse();
+        else directory.expand();
+      }
+      appliedDirectories.current = { key: expansionKey, paths: new Set(directoryPaths) };
+    }
     model.setGitStatus(gitStatus);
-  }, [directoryPaths, gitStatus, model, modelPaths, ordering, positions, presented]);
+  }, [directoryPaths, expansionKey, gitStatus, model, modelPaths, ordering, positions, presented]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands ancestors, selects and scrolls to the requested file in the Pierre tree model
   useEffect(() => {
@@ -242,32 +288,28 @@ export function DiffFileTree({
         <span className="ml-auto tabular-nums">{entries.length}</span>
         {headerAccessory}
         {directoryPaths.length > 0 ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={
-                    allDirectoriesExpanded ? gt("Collapse all folders") : gt("Expand all folders")
-                  }
-                  onClick={() =>
-                    setAllDirectoriesExpanded(model, directoryPaths, !allDirectoriesExpanded)
-                  }
-                />
-              }
-            >
-              {allDirectoriesExpanded ? (
-                <ChevronsDownUpIcon className="size-3.5" />
-              ) : (
-                <ChevronsUpDownIcon className="size-3.5" />
-              )}
-            </TooltipTrigger>
-            <TooltipPopup>
-              {allDirectoriesExpanded ? gt("Collapse all folders") : gt("Expand all folders")}
-            </TooltipPopup>
-          </Tooltip>
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={
+                  allDirectoriesExpanded ? gt`Collapse all folders` : gt`Expand all folders`
+                }
+                onClick={() =>
+                  setAllDirectoriesExpanded(model, directoryPaths, !allDirectoriesExpanded)
+                }
+              />
+            }
+            label={allDirectoriesExpanded ? gt`Collapse all folders` : gt`Expand all folders`}
+          >
+            {allDirectoriesExpanded ? (
+              <ChevronsDownUpIcon className="size-3.5" />
+            ) : (
+              <ChevronsUpDownIcon className="size-3.5" />
+            )}
+          </SharedTooltipTrigger>
         ) : null}
       </div>
       <FileTree
@@ -297,6 +339,7 @@ export function DiffFileTree({
         }}
         className="min-h-0 flex-1 overflow-hidden"
         style={pierreTreeStyle(resolvedTheme)}
+        onPointerOver={titleClippedPierreTreeRow}
       />
       {footer}
     </div>
