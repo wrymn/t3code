@@ -1325,7 +1325,7 @@ function CheckoutGitActionsControl({
             environmentId: sourceControlScope.environmentId,
             input: { cwd: sourceControlScope.cwd, localOnly: true },
           });
-          if (status._tag === "Success" && status.value.refName) {
+          if (status._tag === "Success" && "refName" in status.value && status.value.refName) {
             branchFollower?.follow(status.value.refName);
           }
         }

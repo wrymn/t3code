@@ -231,6 +231,23 @@ export function buildNewThreadLink(input: {
   return url.toString();
 }
 
+// Review deep links resolve before any client source control is known, so they accept GitHub only.
+function readGitHubReviewPullRequest(
+  value: string,
+): { readonly path: string; readonly number: number } | null {
+  const trimmed = value.trim();
+  const match =
+    /^https?:\/\/(?:www\.)?github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(
+      trimmed,
+    ) ?? /^([^/\s#]+)\/([^/\s#]+)(?:\/|#)(\d+)$/.exec(trimmed);
+  if (!match?.[1] || !match[2] || !match[3]) return null;
+  const repositoryUrl = shortFormRepositoryUrl(match[1], match[2]);
+  const number = Number(match[3]);
+  return repositoryUrl !== null && Number.isSafeInteger(number) && number > 0
+    ? { path: repositoryUrl.slice(`https://${SHORT_FORM_HOST}/`.length), number }
+    : null;
+}
+
 const APP_SCHEME = /^t3code(?:-[a-z]+)?:$/;
 const THREAD_PATH = /^\/([^/]+)\/([^/]+)\/?$/;
 
@@ -242,10 +259,10 @@ export function promptLinkAppPath(
   if (!url) return null;
   if (APP_SCHEME.test(url.protocol)) {
     if (url.host === "review" && (url.pathname === "" || url.pathname === "/")) {
-      const pullRequest = parsePromptLinkPullRequest(url.searchParams.get("pr") ?? "");
+      const pullRequest = readGitHubReviewPullRequest(url.searchParams.get("pr") ?? "");
       if (pullRequest === null) return null;
       const search = new URLSearchParams({
-        repository: `${pullRequest.owner}/${pullRequest.name}`,
+        repository: pullRequest.path,
         number: String(pullRequest.number),
         selectedHost: "github.com",
       });

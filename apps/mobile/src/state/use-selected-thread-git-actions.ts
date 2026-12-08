@@ -431,7 +431,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
               environmentId: thread.environmentId,
               input: { cwd, localOnly: true },
             });
-            if (AsyncResult.isSuccess(status)) {
+            if (AsyncResult.isSuccess(status) && "refName" in status.value) {
               await updateThreadGitContext(thread, { branch: status.value.refName });
             }
           }
