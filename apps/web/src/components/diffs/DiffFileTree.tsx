@@ -1,6 +1,6 @@
 import type { FileTreeRowDecorationContext, GitStatusEntry } from "@pierre/trees";
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { T, useGT } from "gt-react";
+import { T, part, plural, useGT } from "gt-react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -33,10 +33,15 @@ export type { DiffFileTreeEntry } from "./diffFileTree.logic";
 
 const NO_COMMENT_COUNTS: ReadonlyMap<string, number> = new Map();
 
+// Session-only: a remounted tree with the same expansionKey collapses the folders it left collapsed,
+// including folders from later diff pages once they load again.
+const collapsedDirectoriesByExpansionKey = new Map<string, ReadonlyArray<string>>();
+
 interface DiffFileTreeProps {
   readonly entries: ReadonlyArray<DiffFileTreeEntry>;
   /** Comment totals keyed by entry path; files with a positive total show a comment bubble. */
   readonly commentCounts?: ReadonlyMap<string, number>;
+  readonly expansionKey?: string | undefined;
   readonly onSelectFile: (path: string) => void;
   readonly selectedPath?: string | null;
   readonly revealRequestId?: number;
@@ -51,6 +56,7 @@ interface DiffFileTreeProps {
 export function DiffFileTree({
   entries,
   commentCounts = NO_COMMENT_COUNTS,
+  expansionKey,
   onSelectFile,
   selectedPath = null,
   revealRequestId = 0,
@@ -111,7 +117,13 @@ export function DiffFileTree({
     if (item.kind !== "file") return null;
     const count = commentCounts.get(presented.selectionPath(item.path)) ?? 0;
     if (count === 0) return null;
-    return { icon: "t3-tree-icon-comment", title: count === 1 ? "1 comment" : `${count} comments` };
+    return {
+      icon: "t3-tree-icon-comment",
+      title: gt`${plural(
+        { count },
+        { one: part`${{ count }} comment`, other: part`${{ count }} comments` },
+      )}`,
+    };
   });
 
   const { model } = useFileTree({
@@ -126,6 +138,26 @@ export function DiffFileTree({
     sort: ordering.sort,
     unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
   });
+  // The folders shown under expansionKey that already have their saved state applied.
+  const appliedDirectories = useRef<{ key: string; paths: ReadonlySet<string> } | null>(null);
+  const rememberCollapsedDirectories = useStableCallback(() => {
+    const applied = appliedDirectories.current;
+    if (expansionKey === undefined || applied?.key !== expansionKey) return;
+    // Folders not loaded right now keep their saved state.
+    const collapsed = new Set(collapsedDirectoriesByExpansionKey.get(expansionKey));
+    for (const path of applied.paths) {
+      const directory = model.getItem(path);
+      if (directory === null || !("isExpanded" in directory)) continue;
+      if (directory.isExpanded()) collapsed.delete(path);
+      else collapsed.add(path);
+    }
+    collapsedDirectoriesByExpansionKey.set(expansionKey, [...collapsed]);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records folder collapses from the imperative Pierre file tree model
+  useEffect(
+    () => subscribeOncePerTask(model, rememberCollapsedDirectories),
+    [model, rememberCollapsedDirectories],
+  );
   const allDirectoriesExpanded = useSyncExternalStore(
     (listener) => subscribeOncePerTask(model, listener),
     () => areAllDirectoriesExpanded(model, directoryPaths),
@@ -197,8 +229,21 @@ export function DiffFileTree({
         model.focusPath(nextFocusedPath);
       }
     }
+    if (expansionKey !== undefined) {
+      const applied = appliedDirectories.current;
+      const shown = applied?.key === expansionKey ? applied.paths : new Set<string>();
+      const collapsed = collapsedDirectoriesByExpansionKey.get(expansionKey) ?? [];
+      for (const path of directoryPaths) {
+        if (shown.has(path)) continue;
+        const directory = model.getItem(path);
+        if (directory === null || !("expand" in directory)) continue;
+        if (collapsed.includes(path)) directory.collapse();
+        else directory.expand();
+      }
+      appliedDirectories.current = { key: expansionKey, paths: new Set(directoryPaths) };
+    }
     model.setGitStatus(gitStatus);
-  }, [directoryPaths, gitStatus, model, modelPaths, ordering, positions, presented]);
+  }, [directoryPaths, expansionKey, gitStatus, model, modelPaths, ordering, positions, presented]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expands ancestors, selects and scrolls to the requested file in the Pierre tree model
   useEffect(() => {
