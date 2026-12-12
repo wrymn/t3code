@@ -207,7 +207,7 @@ export function withVcsHookFailures<
             input.onProgress?.(event);
           };
 
-          // @effect-diagnostics-next-line anyUnknownInErrorContext:off - the manager's command fails with unknown
+          // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- the manager's command fails with unknown
           return inner.run(registry, { ...input, onProgress }).pipe(
             Effect.tap(() =>
               Effect.sync(() => {
@@ -227,7 +227,7 @@ export function withVcsHookFailures<
                 };
                 if (target === null || failed === null) {
                   if (ownsHookFailure()) registry.set(hookFailureAtom, null);
-                  // @effect-diagnostics-next-line anyUnknownInErrorContext:off - rethrows the manager's error
+                  // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- rethrows the manager's error
                   return Effect.fail(error);
                 }
                 if (failed.phase !== "commit" || rejectingHook === null) {

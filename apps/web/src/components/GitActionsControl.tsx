@@ -1491,7 +1491,7 @@ function CheckoutGitActionsControl({
     }
     const target = joinDiffFilePath(workingTreeRoot, filePath);
     void (async () => {
-      const result = await openInPreferredEditor(target);
+      const result = await openInPreferredEditor(target, { exactPath: true });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
         return;
       }
@@ -1982,6 +1982,11 @@ function CheckoutGitActionsControl({
                                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left enabled:cursor-pointer"
                                   disabled={!canOperateThread || workingTreeRoot === null}
                                   aria-label={gt`Open ${{ path: file.path }} in editor`}
+                                  aria-description={
+                                    isExcluded
+                                      ? undefined
+                                      : gt`${{ additions: file.insertions }} additions, ${{ deletions: file.deletions }} deletions`
+                                  }
                                   onClick={() => openChangedFileInEditor(file.path)}
                                 >
                                   <StartTruncatedPath

@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- fork-only test predating the rule; kept out of the upstream allowlist to avoid merge conflicts.
 import { vi } from "vite-plus/test";
 import {
   AuthSourceControlWriteScope,
