@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs inside electron-updater's promise API, and the swap process must outlive this app.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs inside electron-updater's promise API, and the swap process must outlive this app.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
@@ -42,6 +42,7 @@ rm -rf "$staged"
 open "$current"
 `;
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- rejected through electron-updater's promise API, not an Effect failure channel.
 export class ForkUpdateFailure extends Error {}
 
 export interface ForkUpdater {
