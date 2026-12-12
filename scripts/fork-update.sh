@@ -60,7 +60,13 @@ main() {
   echo "@progress 2"
   git fetch "$upstream" --tags --quiet >>"$log" 2>&1 || fail "git fetch $upstream failed (log: $log)"
   git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || fail "Upstream tag $tag not found"
-  [ -z "$(git status --porcelain)" ] || fail "Release worktree $fork_dir has uncommitted changes"
+  # Builds regenerate tracked files, so leftovers are expected. Stash them
+  # instead of failing, so nothing is lost and the next update still runs.
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    git stash push --quiet -m "fork-update: leftovers before $tag" >>"$log" 2>&1 ||
+      fail "Could not stash leftover changes in $fork_dir (log: $log)"
+    echo "Stashed leftover changes in $fork_dir (git stash list)" >>"$log"
+  fi
 
   install_merge_drivers
 
