@@ -1,12 +1,16 @@
 import { useAtomCommand } from "~/state/use-atom-command";
 import type { EnvironmentId, PullRequestRef, PullRequestReviewVerdict } from "@t3tools/contracts";
 import { CheckIcon, MessageSquareIcon, XCircleIcon } from "lucide-react";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages, select, type Msg } from "gt-react";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
 import { m } from "~/i18n/messages";
 
-import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFieldSpeech";
+import {
+  TextFieldDictationCover,
+  TextFieldSpeechControls,
+  useTextFieldSpeech,
+} from "~/speech/useTextFieldSpeech";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
@@ -29,25 +33,29 @@ import type { ChangeRequestTermKind } from "./changeRequestTerm";
 
 const VERDICTS: ReadonlyArray<{
   readonly value: PullRequestReviewVerdict;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly sent: (term: ChangeRequestTermKind) => string;
   readonly icon: ReactNode;
 }> = [
   {
     value: "comment",
-    label: msg("Comment", { $context: "review verdict" }),
+    label: msg({ context: "review verdict" })`Comment`,
     sent: () => m(msg("Review submitted")),
     icon: <MessageSquareIcon className="size-3" />,
   },
   {
     value: "approve",
-    label: msg("Approve", { $context: "review verdict" }),
+    label: msg({ context: "review verdict" })`Approve`,
     sent: (term) =>
       m(
-        msg(
-          "{term, select, mr {Merge request} cr {Change request} other {Pull request}} approved",
+        msg`${select(
           { term },
-        ),
+          {
+            mr: "Merge request",
+            cr: "Change request",
+            other: "Pull request",
+          },
+        )} approved`,
       ),
     icon: <CheckIcon className="size-3" />,
   },
@@ -63,6 +71,7 @@ export function PullRequestReviewForm({
   environmentId,
   active,
   reference,
+  headSha,
   completionScope,
   term,
   verdicts,
@@ -71,11 +80,14 @@ export function PullRequestReviewForm({
   pending,
   onPendingChange,
   onSubmitted,
+  onRefused,
 }: {
   environmentId: EnvironmentId;
   /** False while the form stays mounted but hidden; dictation is cancelled then. */
   active: boolean;
   reference: PullRequestRef;
+  /** The head on screen, which the review is pinned to. */
+  headSha: string | undefined;
   completionScope: PullRequestCompletionScope | null;
   term: ChangeRequestTermKind;
   verdicts: ReadonlyArray<PullRequestReviewVerdict>;
@@ -84,6 +96,7 @@ export function PullRequestReviewForm({
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
   onSubmitted: () => void;
+  onRefused: () => void;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -125,6 +138,7 @@ export function PullRequestReviewForm({
       environmentId,
       input: {
         ...reference,
+        ...(headSha === undefined ? {} : { expectedHeadSha: headSha }),
         verdict: verdict.value,
         body: submittedBody,
         comments: submittedComments,
@@ -140,6 +154,7 @@ export function PullRequestReviewForm({
           m(msg("The host refused the review. Your draft is still here to try again.")),
         ),
       });
+      onRefused();
       return;
     }
     // Preserve comments and summary edits made during submission.
@@ -159,34 +174,36 @@ export function PullRequestReviewForm({
       : verdict === "approve" || summary.trim().length > 0 || commentCount > 0;
   const placeholder =
     selectedVerdict === undefined || canSubmit(selectedVerdict.value, "", comments.length)
-      ? gt("Summarize your review (optional)")
+      ? gt`Summarize your review (optional)`
       : selectedVerdict.value === "request-changes" && requestChangesSummaryRequired
-        ? gt("Summarize your review (required to request changes)")
-        : gt("Summarize your review or add line comments");
+        ? gt`Summarize your review (required to request changes)`
+        : gt`Summarize your review or add line comments`;
 
   return (
     <>
-      <PullRequestMarkdownTextarea
-        ref={textareaRef}
-        completionScope={completionScope}
-        rows={3}
-        readOnly={speech.freezesEditor}
-        value={body}
-        placeholder={placeholder}
-        aria-label={gt("Review summary")}
-        onValueChange={(next) => setSummary(reviewKey, next)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
-          if (
-            selectedVerdict !== undefined &&
-            isCommentSubmitShortcut(event, body, pending || speech.preparing, true)
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            speech.submitAfterDictation((text) => void submit(selectedVerdict, text));
-          }
-        }}
-      />
+      <TextFieldDictationCover speech={speech}>
+        <PullRequestMarkdownTextarea
+          ref={textareaRef}
+          completionScope={completionScope}
+          rows={3}
+          readOnly={speech.freezesEditor}
+          value={body}
+          placeholder={placeholder}
+          aria-label={gt`Review summary`}
+          onValueChange={(next) => setSummary(reviewKey, next)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return;
+            if (
+              selectedVerdict !== undefined &&
+              isCommentSubmitShortcut(event, body, pending || speech.preparing, true)
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              speech.submitAfterDictation((text) => void submit(selectedVerdict, text));
+            }
+          }}
+        />
+      </TextFieldDictationCover>
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         <TextFieldSpeechControls speech={speech} disabled={pending} />
         {offered.length > 1 ? (
@@ -197,7 +214,7 @@ export function PullRequestReviewForm({
               if (value !== null) setRequestedVerdict(value);
             }}
           >
-            <SelectTrigger size="xs" className="w-auto min-w-0" aria-label={gt("Review verdict")}>
+            <SelectTrigger size="xs" className="w-auto min-w-0" aria-label={gt`Review verdict`}>
               <span className="flex items-center gap-1.5">
                 {selectedVerdict?.icon}
                 {selectedVerdict ? resolve(selectedVerdict.label) : null}
@@ -228,7 +245,7 @@ export function PullRequestReviewForm({
               speech.submitAfterDictation((text) => void submit(selectedVerdict, text));
           }}
         >
-          {pending ? gt("Submitting...") : gt("Submit review")}
+          {pending ? gt`Submitting...` : gt`Submit review`}
         </Button>
       </div>
     </>
