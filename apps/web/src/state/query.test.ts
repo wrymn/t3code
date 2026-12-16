@@ -1,7 +1,9 @@
 import * as Cause from "effect/Cause";
+import { mSource } from "gt-react";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import type { MessageResolver } from "../i18n/messages";
 import { environmentQueryDataAtom, formatEnvironmentQueryError } from "./query";
 
 interface Metadata {
@@ -44,6 +46,6 @@ describe("formatEnvironmentQueryError", () => {
     [Cause.fail(new Error("git failed")), /^git failed$/],
     [Cause.die({}), /^The environment request failed\.$/],
   ])("formats %#", (cause, expected) => {
-    expect(formatEnvironmentQueryError(cause)).toMatch(expected);
+    expect(formatEnvironmentQueryError(cause, mSource as MessageResolver)).toMatch(expected);
   });
 });
