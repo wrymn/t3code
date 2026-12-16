@@ -173,7 +173,6 @@
   "3554fbab5a8480ce": "Approval needed",
   "a5060e6a344b5097": "The provider process for this request is no longer available. Interrupt or restart the run to continue.",
   "72eea7fa7943b0d7": "This connection cannot respond to approvals.",
-  "4a498d0b15b91d52": "User input needed",
   "545e67cafc32dc6b": "This connection cannot submit answers.",
   "aa485acaeb072b16": "Drag to reorder, pin, or settle. Changes save when you drop.",
   "c3ae82e703d6e80b": "Nothing running in the background.",
@@ -10760,33 +10759,6 @@
   "14e81fc5c0d311d9": "Collapse user input",
   "3e6dabf84db3ba18": "Submit answers",
   "fab1b6c87b210073": "Dismiss without answering",
-  "c13b0dcd28ab3056": {
-    "t": "Plural",
-    "i": 1,
-    "d": {
-      "b": {
-        "one": {
-          "t": "C2",
-          "i": 2,
-          "c": [
-            {
-              "i": 3,
-              "v": "v"
-            },
-            " question"
-          ]
-        },
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " questions"
-        ]
-      },
-      "t": "p"
-    }
-  },
   "870b48c4ace8376f": ["Cancelled cloning ", ["name"]],
   "0d56a11efaf66ce6": ["Failed to clone ", ["name"]],
   "24072b0c95f5549b": [
@@ -10812,13 +10784,6 @@
   ],
   "5de8bd442d1af980": "Work",
   "43d4ed1d0f0b2b36": "Open parent",
-  "438a7cae358e3219": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Runs on its own"
-  ],
   "3c7d6219554ab7dc": "Too many attachments.",
   "ae12c2b2be63ee1b": "Or type a custom answer",
   "68cefbce5ffdea09": ["Open ", ["host"]],
@@ -10867,7 +10832,6 @@
   "56a4f42d7088ad75": "Monitor",
   "51501c6c2d5a471e": "Background task",
   "a3a757da09429992": "Background work",
-  "f23bdd9e60895d3b": ["Open subagent ", ["label"]],
   "ea582287833b8fde": "Queue",
   "0f9ee33c83dbc5da": "Steer now",
   "ddc0929c7efc970d": "Restart turn",
@@ -11193,8 +11157,6 @@
   "0487e070e5500e83": "Legacy",
   "d034ec1ac1e1d7ae": "Hidden",
   "d4c37d2d4ca7393d": "Unavailable",
-  "ec8d146a2c411dc1": ["Show model: ", ["provider"], ", ", ["model"]],
-  "b574088365d63a31": ["Hide model: ", ["provider"], ", ", ["model"]],
   "228a4d50a9bcd113": ["Remove from favorites: ", ["provider"], ", ", ["model"]],
   "aa1e4aeb8bc13a5c": ["Add to favorites: ", ["provider"], ", ", ["model"]],
   "fefa1d0b02f85541": [
@@ -11213,8 +11175,6 @@
   "a7a253c5faa4cd0d": "Set up this provider on web or desktop, or select another model.",
   "3affeaee1763fbcb": "Favorites",
   "9102cb0042528fe0": "Runtime",
-  "eb063890f20c2cbb": "Catalog",
-  "a146ee1d9ef69ff7": "Manage hidden models",
   "645c4ef157beeaf7": "Could not refresh models",
   "7aad45683a1c4096": "No favorite models",
   "64f1aeaf473ec492": "No matching models",
@@ -11223,15 +11183,6 @@
   "0492d000917ad57f": "Your prompt contains \"ultrathink\" in the text. Remove it to change this option.",
   "c5d0d5f1f2266b17": "Find a model",
   "cd31d4062208981f": "All providers",
-  "fd0e3dabf28f6c06": "Thread settings",
-  "92482884b20a2264": "Cancel thread settings",
-  "686ff5c5493e3e5b": "Model filters",
-  "056a7d2d40da10d3": "Favorites only",
-  "c1899370994a56c8": "Provider",
-  "3810eda57e4cf9bb": "Show legacy models",
-  "6981a79a41fb2188": "Save",
-  "58ca2fa0558f5710": "Done",
-  "44e006e05711cd76": "Option",
   "45c215da3febd92d": "Delete side chat",
   "33b3a991b631fde5": ["Open side chat ", ["title"]],
   "fb66d39aaa1fec32": ["Open side chat ", ["title"], ", needs approval"],
@@ -11479,7 +11430,6 @@
   "9fcf43f2644e7fe9": "Supported providers approve routine actions; others still ask.",
   "782f53e41d8cb118": "Full access",
   "6420d1b544e25bc0": "Allow commands and edits without prompts.",
-  "e42976095384db57": [["label"], ", ", ["summary"]],
   "ae34c537dfc5679e": "Provider-managed agent",
   "3c857a9759c68dc6": "Regenerating…",
   "a63790d180d14271": "Regenerate title",
@@ -12974,7 +12924,6 @@
   "dd49d96a064a7fc3": "Quote in reply",
   "a1aa5adb2216d8b8": ["Approval from ", ["title"]],
   "63fb55da2b0d1aa9": "Editing queued message",
-  "4fd2650e76e97386": "Transcribing",
   "59d08d0655f9c685": "This connection cannot control this task. You can still edit your draft.",
   "007de9a4cd3083c7": "Could not load linked machines.",
   "2a81ada236077479": "Move this thread to another machine?",
@@ -13021,14 +12970,12 @@
   "660d4592c4e9501d": "The provider has no record of which subagents this call started.",
   "19706e06b349f9c3": "Earlier steps are not shown.",
   "31534e5a9b2104e4": "No transcript yet.",
-  "13ab80ef96f9c2ad": [["statusLabel"], " · Runs on its own"],
   "79439ef13d052933": "Queue paused",
   "5ac735f4140f3a07": ["Could not send queued message. ", ["reason"]],
   "6d49600afc9dede2": "No messages waiting in this queue.",
   "00c7d74fcc606d43": "The provider process for this request is no longer available. Interrupt or restart the run to continue.",
   "641b628eee739c41": "Approval needed",
   "1da0581ed9634ac7": "This connection cannot respond to approvals.",
-  "c7fbdfe4a3bb4ac9": "User input needed",
   "a42873ec14e92426": [
     [
       "count",
@@ -13313,7 +13260,6 @@
   "60886391b6fa0380": "This request's key does not match. Reject it.",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
-  "af6b4f3907152a1f": "Keep a machine's related threads together in the thread list, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. Create and edit groups on web or desktop.",
   "2f50aa20dc2b1bf0": "Thread groups",
   "d8869422c5aa73ba": "boring sidebar",
   "389e6062b31e2e28": "group by project",
@@ -13722,11 +13668,6 @@
   ],
   "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
   "b40f317a248dc666": "Recording",
-  "7f077a6f7a5a8548": [
-    "Prepare context while the agent works with ",
-    ["providers"],
-    ". In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
-  ],
   "fb333d76045b519b": "This device is no longer available. Open it again to continue.",
   "a5f87c8cf33a6fcb": "No microphone found.",
   "c58b93a7d1fc5b54": "Issue",
@@ -13936,5 +13877,317 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Remove from queue",
-  "a8edc9a3b31cf829": "Remove from queue?"
+  "a8edc9a3b31cf829": "Remove from queue?",
+  "50b334d6f70f8d11": "Raw audio",
+  "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
+  "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
+  "86e2b95d33827ca8": "Voice settings",
+  "f18e7c514079a1a3": "Tap for a photo or hold to record video with sound",
+  "48a6fa34da982072": "Allow microphone access in Settings to record video with sound.",
+  "c3634a39f8c033a6": "Revoke",
+  "fffe0c4762768026": "Reset all",
+  "87fb3f6be3f8e816": ["Revoke approval for ", ["tool"]],
+  "3d73d849ff490318": "Enable dictation",
+  "bb69bfede12c1c8b": "Delete",
+  "52326d7a70b668ee": ["Delete ", ["model"], "?"],
+  "601c3677eaed3bf5": [
+    "This removes the model from ",
+    ["environment"],
+    ". If it’s linked, the original file stays on disk."
+  ],
+  "2d3af88fb4399ee0": [["environment"], " will stop using ", ["path"], ". The file stays on disk."],
+  "17fa7b92208c0ff6": [
+    ["environment"],
+    " will free ",
+    ["size"],
+    " and need to download it again to use it."
+  ],
+  "3a77f85dc1edd82f": ["Delete ", ["model"]],
+  "d6515e16e908a762": "Take Photo or Video",
+  "80495e728ff94d05": [["statusLabel"], ". It runs on its own and cannot take messages."],
+  "d168aa43f84324d6": "Check project and base branch",
+  "df402692553d8fd4": "Other output",
+  "b13dfb8a465528df": [
+    "Prepare context while the agent works with ",
+    ["providers"],
+    ". For ",
+    ["openCode"],
+    ", changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+  ],
+  "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
+  "0720c6a62e83b5b4": [
+    "Local agents and their tools use about ",
+    ["usage"],
+    ". macOS can include this in T3 Code’s memory total."
+  ],
+  "ae5217891f33d8de": "Agent access for 24h",
+  "e2e8254c030c566c": "Hidden from agent",
+  "806f44c2bf6a1aa6": "T3 Code tools",
+  "4794fd5ae2302a97": [["count"], " always allowed"],
+  "cb0cedce492117a7": "Cached",
+  "5caab9cd43475707": ["Waiting on you · ", ["kind"]],
+  "ece450a743ee54dc": ["Waiting on you · ", { "i": 1, "v": "v" }],
+  "3e1325a7c4923f84": "Needs you",
+  "94d9357656f20c22": ["Waiting on you · ", ["tasks"]],
+  "c28f422543af48ca": "Always allow in this project",
+  "9fe5d463353fda2c": "Copy thought",
+  "9a471246c0b75e69": "Subagents",
+  "9aea90dd2673afd1": "Resize command output",
+  "a97a2bca7216d622": "Open approval",
+  "820ab9da43259b4a": "Open question",
+  "36cb362e5532a52c": "Turn off boring sidebar",
+  "2538540e3b2f58ed": "Turn on boring sidebar",
+  "e383e5fef833243b": "Rename group",
+  "016a8894ec3445da": "Ungroup threads",
+  "0d3c18666db35887": ["Group actions for ", ["name"]],
+  "f5deed8066f7edd5": "Move to group",
+  "56b266bf0bdd0a1c": "Add to group",
+  "f5abe37d221769d7": "New group…",
+  "78b96e6088c4cb45": "Remove from group",
+  "e94e473de6830d10": "Group",
+  "a65290b28738cfdc": "Could not update group",
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread could not be updated"],
+        "other": [["count"], " threads could not be updated"]
+      }
+    ]
+  ],
+  "c2cb29128044e0d2": "New group",
+  "2cec26b48868bb17": "Create",
+  "24f4b84c739c460f": ["Ungroup ", ["name"], "?"],
+  "3399ff8d8652ca56": "Threads stay in their current lists.",
+  "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
+  "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
+  "47cd1f3aafc890ef": [
+    ["count", "plural", { "one": [["shown"], " thread"], "other": [["shown"], " threads"] }]
+  ],
+  "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
+  "3e9a8eef15d24479": "Shows the group's threads.",
+  "5de57696f3ecc2e5": "Hides the group's threads.",
+  "1055bdbfa8f7525f": "Threads in a group list together, also across projects and machines.",
+  "1d712cbfb1c36bc6": "Group name",
+  "929573e3cfc82ae9": "Only one model can be downloaded or changed at a time. Wait for the current one to finish, then try again.",
+  "140118abcfb24271": "Recording video",
+  "551ac50634a4b00e": "Record video",
+  "3191668c53a48a74": "Stop recording video",
+  "291741e84bb0c0fd": "Resize image attachments",
+  "602d54948e55dfc7": "Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads.",
+  "4daec1de835dc173": "attachments",
+  "5af6e43fb2e80520": "resize image attachments",
+  "5875fe560386f2e8": "image resizing",
+  "dc0b6c3b3e9d9c2c": "downscale",
+  "b871ee0fa3883270": "2000px",
+  "ff76abc4460e9be7": "full resolution",
+  "d54b1c23533a3a4c": "original size",
+  "bbf04c5214fca9bb": "Delivery",
+  "cb6e80b32c4159b4": "Queue",
+  "a49146194dd37d55": "Waits for the current turn to finish, then starts a new turn.",
+  "db00c929f2ff47c0": "Steer or start",
+  "8f978068b714399f": "Steers the current turn when it can take new input. Otherwise works like Queue, which starts a new turn when the thread is idle.",
+  "652e3e4292197762": "Only when a thread needs you",
+  "c484a6192b725afd": "Approvals, questions and failures. Finished turns stay quiet.",
+  "733b1f24386eec96": "Couldn't update notifications",
+  "4c4d9a8e710982ea": [
+    "Your choice is saved, but this device could not reach ",
+    ["product"],
+    ". It will apply the next time you open the app."
+  ],
+  "eaf3beb8101eccd9": "None selected",
+  "dea49c81fa97b424": "Labs features are not stable",
+  "1e238b283c385d38": "Turn on only what you want to try. You can turn any of them off here later.",
+  "2d4a87c5a5983b82": "I understand",
+  "73620f3c287e81a6": "Still being built",
+  "0c4be7438a3bdded": "Features here can change or go away in any update.",
+  "7d2f836f6eff012a": "Things can break",
+  "a5c40a364c408a84": "Some act on your threads and machines, so expect rough edges.",
+  "d0a912f64f4ba86f": "You stay in control",
+  "a6a0b3a2fd82fcfe": "Full swipe",
+  "53e02d9eaab60f5a": "Second button",
+  "d3ce7a072d357cf3": "Swipe actions",
+  "86542df2932ed704": "A full swipe runs the first button. Snooze opens a time picker.",
+  "a244ed9424fae977": "Reset swipe actions",
+  "2e7e31ce49484ffa": ["Opens the thread. Swipe left for ", ["actions"], "."],
+  "21b356f469c39669": "Unread",
+  "32f0cde520fa2f89": "Open automation",
+  "280f5129804c69ed": [["label"], " (optional)"],
+  "025dcc42eb22e58a": "Open threads at your last message",
+  "3b2d9ef9d4799c03": "Opening threads",
+  "a4b4399b75cd2179": "Show your last message at the top with the reply below it, instead of jumping to the end.",
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wrote ", ["count"], " T3 feedback report"],
+        "other": ["Wrote ", ["count"], " T3 feedback reports"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to write ", ["count"], " T3 feedback report"],
+        "other": ["Tried to write ", ["count"], " T3 feedback reports"]
+      }
+    ]
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Wrote T3 feedback",
+        "declined": "Declined to write T3 feedback",
+        "failed": "Failed to write T3 feedback",
+        "inProgress": "Writing T3 feedback",
+        "other": "Writing T3 feedback",
+        "stopped": "Stopped writing T3 feedback"
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Searched T3 tools ", ["count"], " time"],
+        "other": ["Searched T3 tools ", ["count"], " times"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to search T3 tools ", ["count"], " time"],
+        "other": ["Tried to search T3 tools ", ["count"], " times"]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Searched T3 tools",
+        "declined": "Declined to search T3 tools",
+        "failed": "Failed to search T3 tools",
+        "inProgress": "Searching T3 tools",
+        "other": "Searching T3 tools",
+        "stopped": "Stopped searching T3 tools"
+      }
+    ]
+  ],
+  "5743338afcf5b9ca": "Ask an agent in T3 Code to make a widget",
+  "16c8e9fab922a117": "This widget was deleted",
+  "78ec8705c8d14b46": "Updated {time}",
+  "90edb9eecfedfd91": "Home Screen widgets",
+  "ae51556a21bc11d2": "Ask an agent for a widget, such as “a widget with my open PRs”. Then add the T3 Code widget to your Home Screen and pick it.",
+  "c543325e531ea56f": "The connection dropped before the widgets loaded.",
+  "4d7489f5c0d58939": "This environment's server does not support Home Screen widgets yet.",
+  "1a6d5148c6afc7b2": "Loading widgets…",
+  "ddec2a75ea2105f3": "No widgets yet.",
+  "872dfeaefa15511e": "Delete widget?",
+  "d0851f9b44862d3e": "Could not delete widget",
+  "e4d992a3791defa9": "widget",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Set a Home Screen widget ", ["count"], " time"],
+        "other": ["Set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to set a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listed Home Screen widgets ", ["count"], " time"],
+        "other": ["Listed Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to list Home Screen widgets ", ["count"], " time"],
+        "other": ["Tried to list Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Deleted a Home Screen widget ", ["count"], " time"],
+        "other": ["Deleted Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to delete a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to delete Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "c2b9464a71145c2c": "Choose a widget",
+  "25bccb6a4e3571f5": "That thread didn't load. Check that its environment is connected.",
+  "159da61a487ae4d0": ["Sent to ", ["title"], "."],
+  "200b4b8a0e780bff": "That project didn't load. Check that its environment is connected.",
+  "bde35a67a94a3e42": [
+    "Saved a chat in ",
+    ["project"],
+    ". It starts when the environment connects."
+  ],
+  "6310de4b0aa9e385": ["Started a chat in ", ["project"], "."],
+  "af14d98ea14638ce": ["Started ", ["title"], "."],
+  "96443cf98fb8d972": "T3 Code couldn't do that.",
+  "d1ff4e050cceab22": "That took too long, so T3 Code didn't do it. Try again.",
+  "62fbb03140bb2a52": "T3 Code couldn't read the project's branches. Try again.",
+  "f4b11cba3f95acdb": "Home Screen widget",
+  "3de27c47288a73e8": "Loading widget…",
+  "79660b93d914e497": "This widget was deleted.",
+  "c9dfe145a351c5d0": "Home Screen widget",
+  "2c8c9a369371dbc7": "Home Screen widgets aren't supported in this app.",
+  "6759f4c70136add9": "Add to Home Screen",
+  "24efeff49e81ac53": [
+    "Touch and hold an empty spot on your Home Screen, tap Edit, then Add Widget. Search for T3 Code and add Custom Widget. Then touch and hold it, tap Edit Widget, and choose “",
+    ["title"],
+    "”."
+  ],
+  "4db0f99622091c2c": "This widget couldn't load. Check that its environment is connected.",
+  "443675ffe9650859": [
+    "Touch and hold an empty spot on your Home Screen, tap Widgets, and add Custom Widget from T3 Code. Then choose “",
+    ["title"],
+    "”."
+  ],
+  "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
+  "184a922d82984a2b": "These skill instructions would make the message too long to send. Shorten the draft or choose a shorter skill."
 }
