@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "./ui/select";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
 
 interface BranchToolbarEnvironmentSelectorProps {
   autoEnvironmentLabel?: string | undefined;
@@ -110,12 +111,17 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
         />
-        <ComposerContextLabel>{activeLabel ?? gt`Run on`}</ComposerContextLabel>
+        <ComposerContextLabel>
+          <span dir={activeLabel ? textDirection(activeLabel) : undefined}>
+            {activeLabel ?? gt`Run on`}
+          </span>
+        </ComposerContextLabel>
       </span>
     );
     return <SharedTooltipTrigger render={lockedRow} label={activeLabel ?? gt`Run on`} />;
   }
 
+  const triggerLabel = autoEnvironmentLabel ?? activeEnvironment?.label;
   return (
     <Select
       modal={false}
@@ -160,7 +166,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           />
         )}
         <ComposerContextLabel>
-          <SelectValue />
+          <span dir={triggerLabel ? textDirection(triggerLabel) : undefined}>
+            <SelectValue />
+          </span>
         </ComposerContextLabel>
       </SharedTooltipTrigger>
       <SelectPopup
@@ -213,7 +221,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
                   >
                     <span className="flex w-full min-w-0 items-center gap-1.5">
                       <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                      <span className="min-w-0 flex-1 truncate" dir={textDirection(row.label)}>
+                        {row.label}
+                      </span>
                       <CheckoutHolderLabel holder={row.holder} />
                       {row.projectId === null ? (
                         <ProjectPinButton
