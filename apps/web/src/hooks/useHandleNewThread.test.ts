@@ -234,6 +234,7 @@ vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   hasExplicitComposerModelSelection: () => testState.draftHasExplicitModelPick,
   resolveNewThreadModelSelectionOverride: () => ({ instanceId: "codex", model: "project-model" }),
 }));
+vi.mock("../lib/freeCheckout", () => ({ preferFreeCheckout: (ref: unknown) => ref }));
 vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
 vi.mock("../lib/t3ProjectFileDefaults", () => ({
   readT3ProjectFile: () => testState.projectFileRead,

@@ -5,6 +5,10 @@ import {
   isRepositoryRootProject,
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  checkoutHolderOf,
+  type CheckoutHolder,
+} from "@t3tools/client-runtime/state/checkout-holders";
 import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@t3tools/contracts";
 import { fileBasename, foldLatinDiacritics } from "@t3tools/shared/path";
 
@@ -24,20 +28,30 @@ function selectOpenProjectScopeMember(
   preferredEnvironmentId: EnvironmentId | null,
   connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
   lastProject?: ProjectRef,
+  holders?: ReadonlyMap<string, CheckoutHolder>,
 ): EnvironmentProject | undefined {
   const open = scope.projects.filter(isPickableProjectMember);
+  // A checkout another open thread holds is skipped while the group has a free one.
+  const held = (project: EnvironmentProject) =>
+    holders !== undefined &&
+    checkoutHolderOf(holders, project) !== null &&
+    open.some(
+      (other) =>
+        connectedEnvironmentIds.has(other.environmentId) && !checkoutHolderOf(holders, other),
+    );
   const remembered =
     lastProject &&
     open.find(
       (project) =>
         project.environmentId === lastProject.environmentId && project.id === lastProject.projectId,
     );
-  if (remembered) return remembered;
+  if (remembered && !held(remembered)) return remembered;
 
   const rank = (project: EnvironmentProject) =>
     project.environmentId === preferredEnvironmentId ? 0 : project === scope.representative ? 1 : 2;
   open.sort(
     (left, right) =>
+      Number(held(left)) - Number(held(right)) ||
       rank(left) - rank(right) ||
       Number(isRepositoryRootProject(right)) - Number(isRepositoryRootProject(left)),
   );
@@ -52,11 +66,14 @@ export function getProjectScopeSelectionTarget(
   scope: HomeProjectScope,
   preferredEnvironmentId: EnvironmentId | null,
   connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
+  holders?: ReadonlyMap<string, CheckoutHolder>,
 ): EnvironmentProject {
   const project = selectOpenProjectScopeMember(
     scope,
     preferredEnvironmentId,
     connectedEnvironmentIds,
+    undefined,
+    holders,
   );
   if (!project) throw new Error("A pickable project group must have an open workspace");
   return project;
@@ -217,12 +234,14 @@ export function newTaskFilteredProject(
   preferredEnvironmentId: EnvironmentId | null,
   connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
   lastProject: ProjectRef | undefined,
+  holders?: ReadonlyMap<string, CheckoutHolder>,
 ): ProjectRef | undefined {
   const project = selectOpenProjectScopeMember(
     scope,
     preferredEnvironmentId,
     connectedEnvironmentIds,
     lastProject,
+    holders,
   );
   return project && { environmentId: project.environmentId, projectId: project.id };
 }

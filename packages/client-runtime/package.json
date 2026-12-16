@@ -401,6 +401,10 @@
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"
     },
+    "./state/checkout-holders": {
+      "types": "./src/state/checkoutHolders.ts",
+      "default": "./src/state/checkoutHolders.ts"
+    },
     "./state/project-grouping": {
       "types": "./src/state/projectGrouping.ts",
       "default": "./src/state/projectGrouping.ts"

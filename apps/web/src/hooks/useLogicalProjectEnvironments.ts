@@ -7,12 +7,16 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 
-import type { EnvironmentOption } from "../components/BranchToolbar.logic";
+import {
+  checkoutHolderOf,
+  compareCheckoutLabels,
+} from "@t3tools/client-runtime/state/checkout-holders";
+import type { CheckoutOption, EnvironmentOption } from "../components/BranchToolbar.logic";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects } from "../state/entities";
+import { useCheckoutHolders, useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
 
@@ -24,13 +28,18 @@ export function useLogicalProjectEnvironments(
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const holders = useCheckoutHolders();
 
   if (!activeProject) return [];
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
   );
   const envs: EnvironmentOption[] = [];
-  const pushEnvironment = (environmentId: EnvironmentId, projectId: ProjectId | null) => {
+  const pushEnvironment = (
+    environmentId: EnvironmentId,
+    projectId: ProjectId | null,
+    checkouts?: readonly CheckoutOption[],
+  ) => {
     const environment = environmentById.get(environmentId) ?? null;
     envs.push({
       environmentId,
@@ -39,6 +48,7 @@ export function useLogicalProjectEnvironments(
       isPrimary: environmentId === primaryEnvironmentId,
       pinned: environment?.pinned === true,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
+      ...(checkouts ? { checkouts } : {}),
     });
   };
   if (scratchDraft) {
@@ -60,12 +70,20 @@ export function useLogicalProjectEnvironments(
     }
   } else {
     const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
-    const seen = new Set<string>();
+    const checkoutsByEnvironment = new Map<EnvironmentId, CheckoutOption[]>();
     for (const p of allProjects) {
-      if (seen.has(p.environmentId)) continue;
+      const isActive = p.environmentId === activeProject.environmentId && p.id === activeProject.id;
+      if (p.archivedAt != null && !isActive) continue;
       if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) continue;
-      seen.add(p.environmentId);
-      pushEnvironment(p.environmentId, p.id);
+      const checkouts = checkoutsByEnvironment.get(p.environmentId) ?? [];
+      checkouts.push({ projectId: p.id, label: p.title, holder: checkoutHolderOf(holders, p) });
+      checkoutsByEnvironment.set(p.environmentId, checkouts);
+    }
+    for (const [environmentId, checkouts] of checkoutsByEnvironment) {
+      checkouts.sort((a, b) => compareCheckoutLabels(a.label, b.label));
+      const preferred =
+        checkouts.find((checkout) => checkout.holder === null) ?? checkouts[0] ?? null;
+      pushEnvironment(environmentId, preferred?.projectId ?? null, checkouts);
     }
   }
   envs.sort((a, b) => {

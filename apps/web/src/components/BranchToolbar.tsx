@@ -43,6 +43,11 @@ import { useProject, useThreadShellsForProjectRefs } from "../state/entities";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
   type EnvMode,
+  activeEnvironmentPickerValue,
+  environmentPickerRows,
+  hasRunTargetChoice,
+  environmentPickerValue,
+  parseEnvironmentPickerValue,
   type EnvironmentOption,
   resolveContextStripLabelsCompact,
   resolveCurrentWorkspaceLabel,
@@ -52,6 +57,7 @@ import {
   resolvePreviousWorktreeSeed,
   shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
+import { CheckoutHolderLabel } from "./CheckoutHolderLabel";
 import {
   BranchToolbarBranchSelector,
   type BranchToolbarBranchSelectorHandle,
@@ -129,7 +135,7 @@ interface BranchToolbarProps {
   /** Shown at the end of the composer strip, such as the new thread's permissions. */
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
-  onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  onEnvironmentChange?: (environmentId: EnvironmentId, projectId?: ProjectId) => void;
 }
 
 function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string) {
@@ -178,10 +184,11 @@ interface RunContextSelectorProps {
   envLocked: boolean;
   envModeLocked: boolean;
   environmentId: EnvironmentId;
+  projectId: ProjectId;
   availableEnvironments: readonly EnvironmentOption[] | undefined;
   showEnvironmentPicker: boolean;
   showEnvironmentIndicator: boolean;
-  onEnvironmentChange: ((environmentId: EnvironmentId) => void) | undefined;
+  onEnvironmentChange: ((environmentId: EnvironmentId, projectId?: ProjectId) => void) | undefined;
   effectiveEnvMode: EnvMode;
   activeWorktreePath: string | null;
   onEnvModeChange: (mode: EnvMode) => void;
@@ -202,6 +209,7 @@ const RunContextSelector = memo(function RunContextSelector({
   envLocked,
   envModeLocked,
   environmentId,
+  projectId,
   availableEnvironments,
   showEnvironmentPicker,
   showEnvironmentIndicator,
@@ -229,6 +237,12 @@ const RunContextSelector = memo(function RunContextSelector({
   );
   const activeEnvironment =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
+  const activeEnvironmentLabel =
+    (activeEnvironment &&
+      environmentPickerRows(activeEnvironment).find(
+        (row) => row.projectId === null || row.projectId === projectId,
+      )?.label) ??
+    activeEnvironment?.label;
   // A folder no worktree can come from runs threads in place, whatever mode was requested.
   const forceNewWorktree = offersWorkspaceModes && requestedForceNewWorktree;
   const effectiveEnvMode = offersWorkspaceModes ? requestedEnvMode : "local";
@@ -274,7 +288,7 @@ const RunContextSelector = memo(function RunContextSelector({
   const environmentIcon = (
     <SharedTooltipTrigger
       render={<span className="inline-flex shrink-0" />}
-      label={autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
+      label={autoEnvironmentLabel ?? activeEnvironmentLabel ?? gt`Run on`}
     >
       {autoEnvironmentLabel ? (
         <ScaleIcon
@@ -298,7 +312,7 @@ const RunContextSelector = memo(function RunContextSelector({
       {icon}
       <ComposerContextLabel displayMode={displayMode}>
         {autoEnvironmentLabel ??
-          (showEnvironmentIndicator ? (activeEnvironment?.label ?? gt`Run on`) : workspaceLabel)}
+          (showEnvironmentIndicator ? (activeEnvironmentLabel ?? gt`Run on`) : workspaceLabel)}
       </ComposerContextLabel>
       {/* Trailing in the panel, so every row label starts on the same edge. */}
       {isPanel && showEnvironmentIndicator ? workspaceIcon : null}
@@ -317,7 +331,7 @@ const RunContextSelector = memo(function RunContextSelector({
         aria-label={
           isPanel
             ? gt`Run context: ${{
-                context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
+                context: [autoEnvironmentLabel ?? activeEnvironmentLabel, workspaceLabel]
                   .filter(Boolean)
                   .join(", "),
               }}`
@@ -389,12 +403,16 @@ const RunContextSelector = memo(function RunContextSelector({
                 <T>Run on</T>
               </MenuGroupLabel>
               <MenuRadioGroup
-                value={autoEnvironmentLabel ? "auto" : environmentId}
-                onValueChange={(value) =>
-                  value === "auto"
-                    ? onAutoEnvironment?.()
-                    : onEnvironmentChange?.(value as EnvironmentId)
+                value={
+                  autoEnvironmentLabel
+                    ? "auto"
+                    : activeEnvironmentPickerValue(availableEnvironments, environmentId, projectId)
                 }
+                onValueChange={(value: string) => {
+                  if (value === "auto") return onAutoEnvironment?.();
+                  const target = parseEnvironmentPickerValue(value);
+                  onEnvironmentChange?.(target.environmentId, target.projectId ?? undefined);
+                }}
               >
                 {onAutoEnvironment && (
                   <MenuRadioItem
@@ -422,25 +440,37 @@ const RunContextSelector = memo(function RunContextSelector({
                   return (
                     <Fragment key={env.environmentId}>
                       {showPinnedBreak ? <MenuSeparator /> : null}
-                      <MenuRadioItem
-                        data-pin-item-id={env.environmentId}
-                        disabled={
-                          envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
-                        }
-                        value={env.environmentId}
-                        closeOnClick
-                      >
-                        <span className="flex w-full min-w-0 items-center gap-1.5">
-                          <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
-                          <span className="min-w-0 flex-1 truncate">{env.label}</span>
-                          <ProjectPinButton
-                            name={env.label}
-                            pinned={env.pinned === true}
-                            shortcutLabel={pinShortcutLabel}
-                            onToggle={() => setEnvironmentPinned(env.environmentId, !env.pinned)}
-                          />
-                        </span>
-                      </MenuRadioItem>
+                      {environmentPickerRows(env).map((row) => (
+                        <MenuRadioItem
+                          key={row.key}
+                          data-pin-item-id={env.environmentId}
+                          disabled={
+                            envLocked ||
+                            (!onEnvironmentChange && env.environmentId !== environmentId)
+                          }
+                          value={environmentPickerValue(env.environmentId, row.projectId)}
+                          closeOnClick
+                        >
+                          <span className="flex w-full min-w-0 items-center gap-1.5">
+                            <EnvironmentMachineIcon
+                              kind={env.machine}
+                              className="size-3 shrink-0"
+                            />
+                            <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                            <CheckoutHolderLabel holder={row.holder} />
+                            {row.projectId === null ? (
+                              <ProjectPinButton
+                                name={env.label}
+                                pinned={env.pinned === true}
+                                shortcutLabel={pinShortcutLabel}
+                                onToggle={() =>
+                                  setEnvironmentPinned(env.environmentId, !env.pinned)
+                                }
+                              />
+                            ) : null}
+                          </span>
+                        </MenuRadioItem>
+                      ))}
                     </Fragment>
                   );
                 })}
@@ -767,7 +797,8 @@ export const BranchToolbar = memo(function BranchToolbar({
   const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) =>
     openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId });
   // A project on one machine still gets the picker when it can be added to another.
-  const hasMultipleEnvironments = (availableEnvironments?.length ?? 0) > 1 || addTargets.length > 0;
+  const hasMultipleEnvironments =
+    hasRunTargetChoice(availableEnvironments) || addTargets.length > 0;
   const showEnvironmentPicker = hasMultipleEnvironments && onEnvironmentChange !== undefined;
   const activeEnvironmentOption =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
@@ -804,6 +835,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             envLocked={envLocked}
             envModeLocked={envModeLocked}
             environmentId={environmentId}
+            projectId={projectId}
             availableEnvironments={availableEnvironments}
             showEnvironmentPicker={showEnvironmentPicker}
             showEnvironmentIndicator={activeEnvironmentOption !== null}
@@ -856,6 +888,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             envLocked={envLocked}
             envModeLocked={envModeLocked}
             environmentId={environmentId}
+            projectId={projectId}
             availableEnvironments={availableEnvironments}
             showEnvironmentPicker={showEnvironmentPicker}
             showEnvironmentIndicator={showEnvironmentIndicator}
@@ -886,6 +919,7 @@ export const BranchToolbar = memo(function BranchToolbar({
                 onAutoEnvironment={onAutoEnvironment}
                 envLocked={envLocked}
                 environmentId={environmentId}
+                projectId={projectId}
                 availableEnvironments={availableEnvironments}
                 {...(showEnvironmentPicker ? { onEnvironmentChange } : {})}
                 {...(addTargets.length > 0 ? { onAddToMachine: () => onAddToMachine(null) } : {})}

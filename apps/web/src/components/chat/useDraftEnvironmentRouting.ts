@@ -7,6 +7,7 @@ import { useScratchProject } from "../../hooks/useScratchProject";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   type EnvironmentId,
+  type ProjectId,
   type ProviderDriverKind,
   ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
@@ -453,14 +454,20 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           : gt`Auto balance`
     : undefined;
 
-  const onEnvironmentChange = (nextEnvironmentId: EnvironmentId) => {
+  const onEnvironmentChange = (nextEnvironmentId: EnvironmentId, nextProjectId?: ProjectId) => {
     if (envLocked || !draftId || sendInFlightRef.current) return;
     const originalDraft = getDraftSession(draftId);
     if (!originalDraft || originalDraft.promotedTo) return;
-    const target = logicalProjectEnvironments.find(
+    const machine = logicalProjectEnvironments.find(
       (env) => env.environmentId === nextEnvironmentId,
     );
-    if (!target) return;
+    if (!machine) return;
+    // A checkout picked by name; a bare machine switch lands in its first free checkout.
+    const target =
+      nextProjectId !== undefined &&
+      machine.checkouts?.some((checkout) => checkout.projectId === nextProjectId)
+        ? { ...machine, projectId: nextProjectId }
+        : machine;
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),

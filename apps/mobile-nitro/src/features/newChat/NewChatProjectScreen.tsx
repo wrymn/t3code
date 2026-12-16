@@ -17,6 +17,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  checkoutHolderOf,
+  makeCheckoutHoldersAtom,
+  type CheckoutHolder,
+} from "@t3tools/client-runtime/state/checkout-holders";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { foldLatinDiacritics } from "@t3tools/shared/path";
 import { msg, part, plural } from "gt-i18n";
@@ -43,6 +48,8 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { useNewChatContext } from "./newChatContext.ts";
 
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(environmentThreadShells.threadShellsAtom);
+
 /**
  * apps/mobile's getProjectScopeSelectionTarget: the group's open copy on a connected environment,
  * the draft's environment first, a repository root ahead of a sub-folder.
@@ -51,13 +58,17 @@ function selectionTarget(
   scope: HomeProjectScope,
   preferredEnvironmentId: EnvironmentId | null,
   connected: ReadonlySet<EnvironmentId>,
+  holders: ReadonlyMap<string, CheckoutHolder>,
 ): EnvironmentProject {
   const rank = (project: EnvironmentProject) =>
     project.environmentId === preferredEnvironmentId ? 0 : project === scope.representative ? 1 : 2;
+  // A checkout another open thread holds goes after the free ones.
+  const held = (project: EnvironmentProject) => checkoutHolderOf(holders, project) !== null;
   const open = scope.projects
     .filter(isPickableProjectMember)
     .toSorted(
       (left, right) =>
+        Number(held(left)) - Number(held(right)) ||
         rank(left) - rank(right) ||
         Number(isRepositoryRootProject(right)) - Number(isRepositoryRootProject(left)),
     );
@@ -184,6 +195,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
   const connected = new Set(
     targets.flatMap((target) => (target.connected ? [target.environmentId] : [])),
   );
+  const checkoutHolders = useAtomValue(checkoutHoldersAtom);
 
   const addProject = () => {
     dismissKeyboard();
@@ -296,7 +308,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
         ) : (
           <GroupedSection key="projects">
             {visible.map((scope) => {
-              const project = selectionTarget(scope, environmentId, connected);
+              const project = selectionTarget(scope, environmentId, connected, checkoutHolders);
               return (
                 <PickerRow
                   key={scope.key}

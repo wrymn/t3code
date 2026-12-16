@@ -1,6 +1,7 @@
 import type * as DateTime from "effect/DateTime";
 import { msg } from "gt-react";
 import { delegatedChildIsWorking } from "@t3tools/client-runtime/state/models";
+import { makeCheckoutHoldersAtom } from "@t3tools/client-runtime/state/checkout-holders";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentProject,
@@ -46,6 +47,10 @@ import { m } from "../i18n/messages";
 
 const EMPTY_THREAD_REFS: ReadonlyArray<ScopedThreadRef> = Object.freeze([]);
 const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
+
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(
+  environmentThreadShells.quietThreadShellsAtom,
+).pipe(Atom.withLabel("web-checkout-holders"));
 
 const EMPTY_PROJECT_ATOM = Atom.make<EnvironmentProject | null>(null).pipe(
   Atom.withLabel("web-project:empty"),
@@ -111,6 +116,11 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
  */
 export function useServerConfigs() {
   return useAtomValue(environmentPresentations.serverConfigsAtom);
+}
+
+/** Which open thread holds each checkout; see resolveCheckoutHolders. */
+export function useCheckoutHolders() {
+  return useAtomValue(checkoutHoldersAtom);
 }
 
 export function useThreadShells(enabled = true): ReadonlyArray<EnvironmentThreadShell> {

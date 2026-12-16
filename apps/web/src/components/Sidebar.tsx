@@ -885,11 +885,20 @@ function useSidebarLookups() {
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
+  // A machine with several checkouts of one repository names the checkout, not the repository.
   const projectDisplayNameByKey = new Map(
     projectGroups.flatMap((group) =>
-      group.memberProjectRefs.map(
-        (project) => [`${project.environmentId}:${project.projectId}`, group.displayName] as const,
-      ),
+      group.memberProjectRefs.map((project) => {
+        const key = `${project.environmentId}:${project.projectId}` as const;
+        const checkoutsOnMachine = group.memberProjects.filter(
+          (member) => member.environmentId === project.environmentId,
+        ).length;
+        const name =
+          checkoutsOnMachine > 1
+            ? (projectByKey.get(key)?.title ?? group.displayName)
+            : group.displayName;
+        return [key, name] as const;
+      }),
     ),
   );
   // Built from projects alone, not the sidebar's groups, which are rebuilt on every thread update

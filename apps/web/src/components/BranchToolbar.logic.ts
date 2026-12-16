@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+import type { CheckoutHolder } from "@t3tools/client-runtime/state/checkout-holders";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
@@ -28,13 +29,77 @@ export function toBranchActionErrorMessage(error: unknown): string {
   return thrownErrorMessage(error, m) ?? m(msg("An error occurred."));
 }
 
+export interface CheckoutOption {
+  projectId: ProjectId;
+  label: string;
+  holder: CheckoutHolder | null;
+}
+
 export interface EnvironmentOption {
   environmentId: EnvironmentId;
+  /** The checkout a switch to this machine lands in: its first free one. */
   projectId: ProjectId | null;
   label: string;
   isPrimary: boolean;
   pinned?: boolean;
   machine: EnvironmentMachineKind;
+  /** Every checkout of the project on this machine; pickers list them when there are several. */
+  checkouts?: readonly CheckoutOption[];
+}
+
+/** Picker rows: the machine itself, or one per checkout when it has several. */
+export function environmentPickerRows(env: EnvironmentOption) {
+  const checkouts = env.checkouts ?? [];
+  if (checkouts.length > 1) {
+    return checkouts.map((checkout) => ({
+      key: `${env.environmentId}:${checkout.projectId}`,
+      projectId: checkout.projectId,
+      label: checkout.label,
+      holder: checkout.holder,
+    }));
+  }
+  return [
+    {
+      key: env.environmentId,
+      projectId: null,
+      label: env.label,
+      // Unknown (no checkouts listed, as for scratch drafts) shows no status.
+      holder: env.checkouts ? (checkouts[0]?.holder ?? null) : undefined,
+    },
+  ];
+}
+
+/** Whether the picker has more than one machine or checkout to choose from. */
+export function hasRunTargetChoice(envs: readonly EnvironmentOption[] | undefined): boolean {
+  if (!envs) return false;
+  return envs.length > 1 || (envs[0]?.checkouts?.length ?? 0) > 1;
+}
+
+const CHECKOUT_VALUE_SEPARATOR = "\u0000";
+
+export function environmentPickerValue(environmentId: EnvironmentId, projectId: ProjectId | null) {
+  return projectId === null
+    ? environmentId
+    : `${environmentId}${CHECKOUT_VALUE_SEPARATOR}${projectId}`;
+}
+
+export function parseEnvironmentPickerValue(value: string) {
+  const [environmentId, projectId] = value.split(CHECKOUT_VALUE_SEPARATOR);
+  return {
+    environmentId: environmentId as EnvironmentId,
+    projectId: (projectId ?? null) as ProjectId | null,
+  };
+}
+
+/** The picker value for the open draft: its checkout when its machine lists checkouts. */
+export function activeEnvironmentPickerValue(
+  environments: readonly EnvironmentOption[] | undefined,
+  environmentId: EnvironmentId,
+  projectId: ProjectId | null,
+) {
+  const env = environments?.find((candidate) => candidate.environmentId === environmentId);
+  const listsCheckouts = (env?.checkouts?.length ?? 0) > 1;
+  return environmentPickerValue(environmentId, listsCheckouts ? projectId : null);
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

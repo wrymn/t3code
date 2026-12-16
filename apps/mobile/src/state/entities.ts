@@ -17,6 +17,7 @@ import {
   type ServerConfig,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { makeCheckoutHoldersAtom } from "@t3tools/client-runtime/state/checkout-holders";
 import {
   guessThreadLinkRef,
   hasThreadLinks,
@@ -195,6 +196,13 @@ export function waitForProject(
 
 export function useProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
+}
+
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(environmentThreadShells.threadShellsAtom);
+
+/** Which open thread holds each checkout; see resolveCheckoutHolders. */
+export function useCheckoutHolders() {
+  return useAtomValue(checkoutHoldersAtom);
 }
 
 export function useThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
