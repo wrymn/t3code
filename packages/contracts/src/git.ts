@@ -556,6 +556,7 @@ const GitActionPhaseStartedEvent = Schema.Struct({
   label: TrimmedNonEmptyStringSchema,
   /** Resolved message when committing, allowing a failed attempt to be retried unchanged. */
   commitMessage: Schema.optional(Schema.String),
+  createdBranch: Schema.optional(GitRefName),
 });
 const GitActionHookStartedEvent = Schema.Struct({
   ...GitActionProgressBase.fields,

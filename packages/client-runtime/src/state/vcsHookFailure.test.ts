@@ -95,6 +95,7 @@ const emptyCache = Persistence.EnvironmentCacheStore.of({
   saveShell: () => Effect.void,
   loadThread: () => Effect.succeedNone,
   saveThread: () => Effect.void,
+  saveThreadIfNewer: () => Effect.succeed(true),
   removeThread: () => Effect.void,
   loadServerConfig: () => Effect.succeedNone,
   saveServerConfig: () => Effect.void,
