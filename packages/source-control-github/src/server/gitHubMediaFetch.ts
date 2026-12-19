@@ -100,6 +100,14 @@ const uploadRepository = (request: SourceControlMediaRequest) => {
   return repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : undefined;
 };
 
+/** The repository a release download belongs to, or `undefined` when it is not one. */
+const releaseRepository = (url: string) => {
+  const target = URL.parse(url);
+  const match =
+    target?.hostname === "github.com" ? RELEASE_DOWNLOAD_PATTERN.exec(target.pathname) : null;
+  return match ? `${match[1]}/${match[2]}` : undefined;
+};
+
 export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials.GitHubCredentials;
   const rest = yield* GitHubRest.GitHubRest;
@@ -107,11 +115,16 @@ export const make = Effect.gen(function* () {
   const signedUrls = new Map<string, { readonly at: number; readonly url: string }>();
   const releaseAssets = new Map<string, { readonly at: number; readonly url: string }>();
 
-  // Both media hosts are served by github.com's account, which is the host `gh` stores it under.
-  // Read on every fetch, so media loads as soon as the user signs in.
-  const credential = Effect.suspend(() => credentials.get("github.com")).pipe(
-    Effect.orElseSucceed(() => null),
-  );
+  // Both media hosts are served by github.com's account, which is the host `gh` stores it under,
+  // as the login Settings choose for the repository. Read on every fetch, so media loads as soon
+  // as the user signs in.
+  const credential = (repository: string | undefined) =>
+    Effect.suspend(() =>
+      credentials.get(
+        "github.com",
+        repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : null,
+      ),
+    ).pipe(Effect.orElseSucceed(() => null));
 
   const fetchFollowingRedirects = Effect.fnUntraced(function* (
     url: string,
@@ -139,7 +152,9 @@ export const make = Effect.gen(function* () {
           Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
         );
       const location = response.headers.location;
-      if (response.status < 300 || response.status >= 400) return response;
+      if (response.status === 304 || response.status < 300 || response.status >= 400) {
+        return response;
+      }
       if (!location || hop >= MAX_REDIRECTS) return null;
       const next = URL.parse(location, target);
       if (next === null || next.protocol !== "https:" || next.username || next.password) {
@@ -153,14 +168,17 @@ export const make = Effect.gen(function* () {
   // page. Rendering the link as markdown in the repository's context hands back a signed URL.
   const renderSignedUrl = Effect.fnUntraced(function* (url: string, repository: string) {
     const rendered = yield* rest
-      .rest({
-        host: "github.com",
-        operation: "renderMarkdown",
-        method: "POST",
-        path: "markdown",
-        accept: "text/html",
-        body: { text: `![](${url})`, mode: "gfm", context: repository },
-      })
+      .withRepositoryAccount(
+        { host: "github.com", repository },
+        rest.rest({
+          host: "github.com",
+          operation: "renderMarkdown",
+          method: "POST",
+          path: "markdown",
+          accept: "text/html",
+          body: { text: `![](${url})`, mode: "gfm", context: repository },
+        }),
+      )
       .pipe(Effect.orElseSucceed(() => null));
     if (rendered === null || rendered.status !== 200 || rendered.truncated) return null;
     for (const match of rendered.body.matchAll(/<img\b[^>]*\ssrc\s*=\s*(["'])(.*?)\1/giu)) {
@@ -187,14 +205,17 @@ export const make = Effect.gen(function* () {
     const [, owner = "", repo = "", tag, name = ""] = match;
     const repository = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     const release = yield* rest
-      .rest({
-        host: "github.com",
-        operation: "getReleaseForMedia",
-        path:
-          tag === undefined
-            ? `repos/${repository}/releases/latest`
-            : `repos/${repository}/releases/tags/${encodeURIComponent(decodePathSegment(tag))}`,
-      })
+      .withRepositoryAccount(
+        { host: "github.com", repository },
+        rest.rest({
+          host: "github.com",
+          operation: "getReleaseForMedia",
+          path:
+            tag === undefined
+              ? `repos/${repository}/releases/latest`
+              : `repos/${repository}/releases/tags/${encodeURIComponent(decodePathSegment(tag))}`,
+        }),
+      )
       .pipe(Effect.orElseSucceed(() => null));
     if (release === null || release.status !== 200 || release.truncated) return null;
     const assets = yield* decodeReleaseAssets(release.body).pipe(Effect.orElseSucceed(() => null));
@@ -228,15 +249,15 @@ export const make = Effect.gen(function* () {
   });
 
   return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
-    const signedIn = yield* credential;
-    if (
-      signedIn !== null &&
-      RELEASE_DOWNLOAD_PATTERN.test(URL.parse(request.url)?.pathname ?? "")
-    ) {
+    const upload = uploadRepository(request);
+    const releasedFrom = releaseRepository(request.url);
+    const account = upload ?? releasedFrom ?? request.repository;
+    const signedIn = yield* credential(account);
+    if (signedIn !== null && releasedFrom !== undefined) {
       const response = yield* fetchReleaseAsset(request, signedIn);
       if (response !== null) return response;
     }
-    const repository = signedIn === null ? undefined : uploadRepository(request);
+    const repository = signedIn === null ? undefined : upload;
     const cacheKey =
       signedIn === null || repository === undefined
         ? null
@@ -264,8 +285,9 @@ export const make = Effect.gen(function* () {
           signedIn?.token ?? null,
         );
         if (
-          (lfs?.status === 200 || lfs?.status === 206) &&
-          MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(lfs))
+          lfs?.status === 304 ||
+          ((lfs?.status === 200 || lfs?.status === 206) &&
+            MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(lfs)))
         ) {
           return lfs;
         }
@@ -281,7 +303,7 @@ export const make = Effect.gen(function* () {
       MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(media))
     ) {
       // The render can run under another account if the user switched mid-request.
-      const current = yield* credential;
+      const current = yield* credential(account);
       if (current?.fingerprint === signedIn.fingerprint) {
         remember(signedUrls, cacheKey, { at: now, url: signed });
       }
