@@ -2,6 +2,7 @@ import type { SourceControlMediaRequest } from "@t3tools/source-control-core/ser
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import {
   FetchHttpClient,
   HttpClient,
@@ -9,7 +10,11 @@ import {
   type HttpClientResponse,
 } from "effect/http";
 
-import { GITHUB_CREDENTIALED_MEDIA_HOSTS, gitHubLfsMediaUrl } from "../shared/gitHubMedia.ts";
+import {
+  GITHUB_CREDENTIALED_MEDIA_HOSTS,
+  RELEASE_DOWNLOAD_PATTERN,
+  gitHubLfsMediaUrl,
+} from "../shared/gitHubMedia.ts";
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
@@ -25,10 +30,12 @@ const isCredentialedHost = (url: string) => {
     target !== null &&
     target.protocol === "https:" &&
     target.port === "" &&
-    GITHUB_CREDENTIALED_MEDIA_HOSTS.has(target.hostname.toLowerCase())
+    (GITHUB_CREDENTIALED_MEDIA_HOSTS.has(target.hostname.toLowerCase()) ||
+      target.hostname.toLowerCase() === API_HOST)
   );
 };
 
+const API_HOST = "api.github.com";
 const MAX_REDIRECTS = 3;
 const MANUAL_REDIRECT: RequestInit = { redirect: "manual" };
 const MEDIA_CONTENT_TYPE_PATTERN = /^(?:image|video|audio)\/[\w!#$&^.+-]+$/i;
@@ -39,6 +46,35 @@ const REPOSITORY_PATTERN = /^[\w.-]+\/[\w.-]+$/u;
 // GitHub's signed upload links last about five minutes.
 const SIGNED_URL_CACHE_TTL_MS = 4 * 60_000;
 const SIGNED_URL_CACHE_MAX_ENTRIES = 64;
+// An asset id changes only when the asset is replaced, which a 404 on the cached id reveals.
+const RELEASE_ASSET_CACHE_TTL_MS = 10 * 60_000;
+const MAX_RELEASE_ASSET_BYTES = 100 * 1024 * 1024;
+
+const decodeReleaseAssets = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      assets: Schema.Array(
+        Schema.Struct({ id: Schema.Number, name: Schema.String, size: Schema.Number }),
+      ),
+    }),
+  ),
+);
+
+const decodePathSegment = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+const remember = <V>(cache: Map<string, V>, key: string, value: V) => {
+  if (cache.size >= SIGNED_URL_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+};
 
 const contentTypeOf = (response: HttpClientResponse.HttpClientResponse) =>
   response.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
@@ -69,6 +105,7 @@ export const make = Effect.gen(function* () {
   const rest = yield* GitHubRest.GitHubRest;
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
   const signedUrls = new Map<string, { readonly at: number; readonly url: string }>();
+  const releaseAssets = new Map<string, { readonly at: number; readonly url: string }>();
 
   // Both media hosts are served by github.com's account, which is the host `gh` stores it under.
   // Read on every fetch, so media loads as soon as the user signs in.
@@ -142,8 +179,63 @@ export const make = Effect.gen(function* () {
     return null;
   });
 
+  /** The API URL that serves a release asset's bytes to a token, as github.com does not. */
+  const releaseAssetApiUrl = Effect.fnUntraced(function* (url: string) {
+    const target = URL.parse(url);
+    const match = target === null ? null : RELEASE_DOWNLOAD_PATTERN.exec(target.pathname);
+    if (target?.hostname !== "github.com" || !match) return null;
+    const [, owner = "", repo = "", tag, name = ""] = match;
+    const repository = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const release = yield* rest
+      .rest({
+        host: "github.com",
+        operation: "getReleaseForMedia",
+        path:
+          tag === undefined
+            ? `repos/${repository}/releases/latest`
+            : `repos/${repository}/releases/tags/${encodeURIComponent(decodePathSegment(tag))}`,
+      })
+      .pipe(Effect.orElseSucceed(() => null));
+    if (release === null || release.status !== 200 || release.truncated) return null;
+    const assets = yield* decodeReleaseAssets(release.body).pipe(Effect.orElseSucceed(() => null));
+    const fileName = decodePathSegment(name);
+    const asset = assets?.assets.find((candidate) => candidate.name === fileName);
+    if (asset === undefined || asset.size > MAX_RELEASE_ASSET_BYTES) return null;
+    return `https://${API_HOST}/repos/${repository}/releases/assets/${asset.id}`;
+  });
+
+  const fetchReleaseAsset = Effect.fnUntraced(function* (
+    request: SourceControlMediaRequest,
+    signedIn: { readonly token: Redacted.Redacted<string>; readonly fingerprint: string },
+  ) {
+    const cacheKey = [signedIn.fingerprint, request.url].map(encodeURIComponent).join("|");
+    const now = yield* Clock.currentTimeMillis;
+    const cached = releaseAssets.get(cacheKey);
+    const fresh = cached !== undefined && now - cached.at < RELEASE_ASSET_CACHE_TTL_MS;
+    const apiUrl = fresh ? cached.url : yield* releaseAssetApiUrl(request.url);
+    if (apiUrl === null) {
+      releaseAssets.delete(cacheKey);
+      return null;
+    }
+    const response = yield* fetchFollowingRedirects(
+      apiUrl,
+      { ...request.headers, accept: "application/octet-stream" },
+      signedIn.token,
+    );
+    if (response === null || response.status >= 400) releaseAssets.delete(cacheKey);
+    else if (!fresh) remember(releaseAssets, cacheKey, { at: now, url: apiUrl });
+    return response;
+  });
+
   return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
     const signedIn = yield* credential;
+    if (
+      signedIn !== null &&
+      RELEASE_DOWNLOAD_PATTERN.test(URL.parse(request.url)?.pathname ?? "")
+    ) {
+      const response = yield* fetchReleaseAsset(request, signedIn);
+      if (response !== null) return response;
+    }
     const repository = signedIn === null ? undefined : uploadRepository(request);
     const cacheKey =
       signedIn === null || repository === undefined
@@ -191,11 +283,7 @@ export const make = Effect.gen(function* () {
       // The render can run under another account if the user switched mid-request.
       const current = yield* credential;
       if (current?.fingerprint === signedIn.fingerprint) {
-        if (signedUrls.size >= SIGNED_URL_CACHE_MAX_ENTRIES) {
-          const oldest = signedUrls.keys().next().value;
-          if (oldest !== undefined) signedUrls.delete(oldest);
-        }
-        signedUrls.set(cacheKey, { at: now, url: signed });
+        remember(signedUrls, cacheKey, { at: now, url: signed });
       }
     }
     return media;

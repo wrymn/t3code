@@ -163,6 +163,13 @@ describe("GitHub media URLs", () => {
       fileName: "a.mp4",
     });
     expect(media("https://raw.githubusercontent.com/o/r/main/100%.png")?.fileName).toBe("100%.png");
+    expect(media("https://github.com/owner/repo/releases/download/pr-proof/shot.png")).toEqual({
+      fetchUrl: "https://github.com/owner/repo/releases/download/pr-proof/shot.png",
+      fileName: "shot.png",
+    });
+    expect(media("https://github.com/owner/repo/releases/latest/download/a.png")?.fileName).toBe(
+      "a.png",
+    );
   });
 
   it("marks only uploads and files at a full commit SHA as immutable", () => {

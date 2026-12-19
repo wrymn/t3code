@@ -189,6 +189,88 @@ describe("GitHubMediaFetch", () => {
     );
   });
 
+  it.effect("reads a private release asset through the API and caches its id", () => {
+    const lookups: Array<string> = [];
+    const requests: Array<[string, string | undefined, string | undefined]> = [];
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make;
+      const request = {
+        url: "https://github.com/owner/repo/releases/download/pr-proof/a%20shot.png",
+        headers: { range: "bytes=0-1" },
+      };
+      expect((yield* fetchMedia(request))?.status).toBe(200);
+      expect((yield* fetchMedia(request))?.status).toBe(200);
+      expect(lookups).toEqual(["repos/owner/repo/releases/tags/pr-proof"]);
+      expect(requests.slice(0, 2)).toEqual([
+        [
+          "https://api.github.com/repos/owner/repo/releases/assets/7",
+          "Bearer signed-in",
+          "application/octet-stream",
+        ],
+        ["https://objects.example.com/signed", undefined, "application/octet-stream"],
+      ]);
+      const huge = yield* fetchMedia({
+        url: "https://github.com/owner/repo/releases/download/pr-proof/huge.png",
+        headers: {},
+      });
+      expect(huge?.status).toBe(404);
+      expect(requests.at(-1)?.[0]).toBe(
+        "https://github.com/owner/repo/releases/download/pr-proof/huge.png",
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          Layer.mock(GitHubRest.GitHubRest)({
+            rest: (input) =>
+              Effect.sync(() => {
+                lookups.push(input.path);
+                return {
+                  status: 200,
+                  headers: {},
+                  body: JSON.stringify({
+                    assets: [
+                      { id: 7, name: "a shot.png", size: 10 },
+                      { id: 8, name: "huge.png", size: 500 * 1024 * 1024 },
+                    ],
+                  }),
+                  truncated: false,
+                  invalidUtf8: false,
+                };
+              }),
+          }),
+          Layer.mock(GitHubCredentials.GitHubCredentials)({
+            get: (host) =>
+              Effect.succeed({
+                host,
+                token: Redacted.make("signed-in"),
+                source: "gh" as const,
+                fingerprint: "fingerprint",
+              }),
+          }),
+        ),
+      ),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) => {
+          requests.push([request.url, request.headers.authorization, request.headers.accept]);
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new URL(request.url).hostname === "api.github.com"
+                ? new Response(null, {
+                    status: 302,
+                    headers: { location: "https://objects.example.com/signed" },
+                  })
+                : request.url.startsWith("https://objects.example.com/")
+                  ? new Response(null, { status: 200, headers: { "content-type": "image/png" } })
+                  : new Response(null, { status: 404 }),
+            ),
+          );
+        }),
+      ),
+    );
+  });
+
   it.effect("keeps the credential off the object store a redirect hands the media to", () => {
     const authorizations: Array<[string, string | undefined]> = [];
     return Effect.gen(function* () {
