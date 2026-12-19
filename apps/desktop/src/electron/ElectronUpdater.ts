@@ -412,7 +412,7 @@ export const make = ElectronUpdater.of({
 const makeFork = (fork: ForkUpdater.ForkUpdater) =>
   ElectronUpdater.of({
     ...make,
-    checkForUpdates: Effect.suspend(() => {
+    checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function () {
       const channel = autoUpdater.channel;
       return Effect.tryPromise({
         try: fork.checkForUpdates,
@@ -426,6 +426,8 @@ const makeFork = (fork: ForkUpdater.ForkUpdater) =>
         catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
       });
     }),
+    // Squirrel has no ZIP to stage for a local rebuild, so upstream's step would only time out.
+    prepareInstall: Effect.void,
     quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
       isSilent,
       isForceRunAfter,
