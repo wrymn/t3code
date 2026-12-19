@@ -19,6 +19,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
+import * as LoginCookieLog from "./loginCookieLog.ts";
 
 const PREVIEW_PARTITION_PREFIX = "persist:t3code-preview-";
 /** Ephemeral partitions omit persist: but retain a product prefix so the webview gate recognizes them. */
@@ -575,6 +576,7 @@ export const make = Effect.gen(function* BrowserSessionMake() {
   });
 
   const sessionsRef = yield* SynchronizedRef.make<ReadonlyMap<string, Session>>(new Map());
+  const loginCookieLog = yield* LoginCookieLog.make;
 
   const getPartition = Effect.fn("BrowserSession.getPartition")(function* (
     scope = "shared",
@@ -606,6 +608,7 @@ export const make = Effect.gen(function* BrowserSessionMake() {
       return Effect.try({
         try: () => {
           const browserSession = session.fromPartition(partition);
+          if (persistent) loginCookieLog.watch(browserSession, scope);
           // Location and clipboard decisions are remembered separately for each origin.
           const permissionDecisions = {
             "clipboard-read": new Map<string, boolean>(),
@@ -731,6 +734,7 @@ export const make = Effect.gen(function* BrowserSessionMake() {
         selectSessions(sessions, partitions),
         ([partition, browserSession]) =>
           Effect.gen(function* () {
+            loginCookieLog.cleared(browserSession);
             const cleared = yield* Effect.tryPromise({
               try: () =>
                 browserSession.clearStorageData({
