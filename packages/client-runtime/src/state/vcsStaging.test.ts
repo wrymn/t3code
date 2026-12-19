@@ -28,6 +28,7 @@ import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { createVcsEnvironmentAtoms } from "./vcs.ts";
 import { withVcsStaging } from "./vcsStaging.ts";
+import * as VcsStatuses from "./vcsStatuses.ts";
 
 vi.mock("./session.ts", () => ({
   createEnvironmentSessionAtoms: () => ({ sessionStateAtom: grantedSessions }),
@@ -81,6 +82,7 @@ const emptyCache = Persistence.EnvironmentCacheStore.of({
   saveShell: () => Effect.void,
   loadThread: () => Effect.succeedNone,
   saveThread: () => Effect.void,
+  saveThreadIfNewer: () => Effect.succeed(true),
   removeThread: () => Effect.void,
   loadServerConfig: () => Effect.succeedNone,
   saveServerConfig: () => Effect.void,
@@ -126,9 +128,13 @@ describe("staging status", () => {
           followStream,
         } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
         const runtime = Atom.runtime(
-          Layer.merge(
-            Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+          Layer.mergeAll(
+            VcsStatuses.layer,
             Layer.succeed(Persistence.EnvironmentCacheStore, emptyCache),
+          ).pipe(
+            Layer.provideMerge(
+              Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+            ),
           ),
         );
         const atoms = withVcsStaging(runtime, createVcsEnvironmentAtoms(runtime));
