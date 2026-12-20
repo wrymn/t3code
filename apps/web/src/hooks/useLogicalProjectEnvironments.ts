@@ -82,7 +82,10 @@ export function useLogicalProjectEnvironments(
     for (const [environmentId, checkouts] of checkoutsByEnvironment) {
       checkouts.sort((a, b) => compareCheckoutLabels(a.label, b.label));
       const preferred =
-        checkouts.find((checkout) => checkout.holder === null) ?? checkouts[0] ?? null;
+        checkouts.find((checkout) => checkout.holder === null) ??
+        checkouts.find((checkout) => checkout.holder?.working === false) ??
+        checkouts[0] ??
+        null;
       pushEnvironment(environmentId, preferred?.projectId ?? null, checkouts);
     }
   }

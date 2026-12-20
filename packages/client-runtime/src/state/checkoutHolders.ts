@@ -1,4 +1,4 @@
-import type { ProjectId, ThreadId } from "@t3tools/contracts";
+import { isListedThreadLineage, type ProjectId, type ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -27,6 +27,7 @@ type HolderThread = ThreadSnoozeShell &
     | "settledOverride"
     | "lineage"
     | "updatedAt"
+    | "handoff"
   >;
 
 /** "MBP 2" before "MBP 10". */
@@ -38,7 +39,8 @@ const checkoutKey = (environmentId: string, projectId: string) => `${environment
 /**
  * The open thread each checkout is lent to. A thread that runs in the project folder itself,
  * not a worktree, holds that folder until it is settled or snoozed: agents that drive the
- * checkout (play mode, branch switches) cannot share it.
+ * checkout (play mode, branch switches) cannot share it. Threads that lists hide (side chats,
+ * workflow steps, subagents, copies a handoff left behind) never hold one: nobody could settle them.
  */
 export function resolveCheckoutHolders(
   threads: ReadonlyArray<HolderThread>,
@@ -51,7 +53,8 @@ export function resolveCheckoutHolders(
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       thread.settledOverride === "settled" ||
-      thread.lineage.relationshipToParent === "subagent" ||
+      thread.handoff?.state === "departed" ||
+      !isListedThreadLineage(thread.lineage) ||
       effectiveSnoozed(thread, { now })
     ) {
       continue;
@@ -90,19 +93,34 @@ export function checkoutHolderOf(
   return holders.get(checkoutKey(checkout.environmentId, checkout.id)) ?? null;
 }
 
+/** 0 free, 1 held by an idle thread, 2 held by a working one. */
+export function checkoutBusyness(
+  holders: ReadonlyMap<string, CheckoutHolder>,
+  checkout: CheckoutRef,
+): 0 | 1 | 2 {
+  const holder = checkoutHolderOf(holders, checkout);
+  return holder === null ? 0 : holder.working ? 2 : 1;
+}
+
 /**
- * Where a new thread for `requested` should start: `requested` when nothing holds it, else the
- * first free checkout of the same repository, in `candidates` order. Falls back to `requested`
- * when every checkout is held.
+ * Where a new thread for `requested` should start: the least busy checkout of the same repository
+ * (free, then held by an idle thread, then by a working one), keeping `requested` on a tie and
+ * otherwise taking the first in `candidates` order.
  */
 export function pickFreeCheckout<TCheckout extends CheckoutRef>(input: {
   readonly requested: TCheckout;
   readonly candidates: ReadonlyArray<TCheckout>;
   readonly holders: ReadonlyMap<string, CheckoutHolder>;
 }): TCheckout {
-  if (!checkoutHolderOf(input.holders, input.requested)) return input.requested;
-  return (
-    input.candidates.find((candidate) => !checkoutHolderOf(input.holders, candidate)) ??
-    input.requested
-  );
+  let best = input.requested;
+  let bestBusyness = checkoutBusyness(input.holders, best);
+  for (const candidate of input.candidates) {
+    if (bestBusyness === 0) break;
+    const busyness = checkoutBusyness(input.holders, candidate);
+    if (busyness < bestBusyness) {
+      best = candidate;
+      bestBusyness = busyness;
+    }
+  }
+  return best;
 }

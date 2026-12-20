@@ -26,6 +26,7 @@ function thread(
     settledOverride: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: ThreadId.make(id) },
     updatedAt: "2026-06-10T11:00:00.000Z",
+    handoff: null,
     latestRun: null,
     runtime: null,
     snoozedUntil: null,
@@ -52,7 +53,7 @@ describe("resolveCheckoutHolders", () => {
     expect(checkoutHolderOf(holders, miniCheckout)).toBeNull();
   });
 
-  it("leaves worktree threads and subagents out", () => {
+  it("leaves worktree threads and threads lists hide out", () => {
     const holders = resolveCheckoutHolders(
       [
         thread("worktree", one, { worktreePath: "/tmp/wt" }),
@@ -61,6 +62,23 @@ describe("resolveCheckoutHolders", () => {
             parentThreadId: ThreadId.make("parent"),
             relationshipToParent: "subagent",
             rootThreadId: ThreadId.make("parent"),
+          },
+        }),
+        thread("side chat", one, {
+          lineage: {
+            parentThreadId: ThreadId.make("parent"),
+            relationshipToParent: "fork",
+            rootThreadId: ThreadId.make("parent"),
+            sideChat: true,
+          },
+        }),
+        thread("handed off", one, {
+          handoff: {
+            state: "departed",
+            handoffId: "handoff",
+            environmentId: mini,
+            label: "Mac mini",
+            threadId: ThreadId.make("continued"),
           },
         }),
       ],
@@ -98,8 +116,23 @@ describe("pickFreeCheckout", () => {
     expect(pickFreeCheckout({ requested: one, candidates, holders })).toBe(two);
   });
 
-  it("stays on the request when every checkout is held", () => {
-    const holders = resolveCheckoutHolders([thread("a", one), thread("b", two)], NOW);
-    expect(pickFreeCheckout({ requested: one, candidates: [one, two], holders })).toBe(one);
+  it("prefers a checkout an idle thread holds when every checkout is held", () => {
+    const running = {
+      runtime: {
+        status: "running" as const,
+        activeRunId: null,
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: NOW,
+      },
+    };
+    const holders = resolveCheckoutHolders(
+      [thread("a", one, running), thread("b", two), thread("c", miniCheckout)],
+      NOW,
+    );
+    const candidates = [one, two, miniCheckout];
+    expect(pickFreeCheckout({ requested: one, candidates, holders })).toBe(two);
+    expect(pickFreeCheckout({ requested: miniCheckout, candidates, holders })).toBe(miniCheckout);
   });
 });

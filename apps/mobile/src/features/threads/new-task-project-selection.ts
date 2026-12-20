@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
-  checkoutHolderOf,
+  checkoutBusyness,
   type CheckoutHolder,
 } from "@t3tools/client-runtime/state/checkout-holders";
 import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@t3tools/contracts";
@@ -31,14 +31,14 @@ function selectOpenProjectScopeMember(
   holders?: ReadonlyMap<string, CheckoutHolder>,
 ): EnvironmentProject | undefined {
   const open = scope.projects.filter(isPickableProjectMember);
-  // A checkout another open thread holds is skipped while the group has a free one.
-  const held = (project: EnvironmentProject) =>
-    holders !== undefined &&
-    checkoutHolderOf(holders, project) !== null &&
-    open.some(
-      (other) =>
-        connectedEnvironmentIds.has(other.environmentId) && !checkoutHolderOf(holders, other),
-    );
+  // A held checkout is skipped while the group has a free one, and one a working thread holds
+  // while the group has one only an idle thread holds.
+  const busyness = (project: EnvironmentProject) =>
+    holders === undefined ? 0 : checkoutBusyness(holders, project);
+  const leastBusy = Math.min(
+    ...open.filter((project) => connectedEnvironmentIds.has(project.environmentId)).map(busyness),
+  );
+  const held = (project: EnvironmentProject) => busyness(project) > leastBusy;
   const remembered =
     lastProject &&
     open.find(

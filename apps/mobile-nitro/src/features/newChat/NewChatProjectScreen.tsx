@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
-  checkoutHolderOf,
+  checkoutBusyness,
   makeCheckoutHoldersAtom,
   type CheckoutHolder,
 } from "@t3tools/client-runtime/state/checkout-holders";
@@ -63,13 +63,12 @@ function selectionTarget(
 ): EnvironmentProject {
   const rank = (project: EnvironmentProject) =>
     project.environmentId === preferredEnvironmentId ? 0 : project === scope.representative ? 1 : 2;
-  // A checkout another open thread holds goes after the free ones.
-  const held = (project: EnvironmentProject) => checkoutHolderOf(holders, project) !== null;
+  // Free checkouts first, then ones an idle thread holds, then ones a working thread holds.
   const open = scope.projects
     .filter(isPickableProjectMember)
     .toSorted(
       (left, right) =>
-        Number(held(left)) - Number(held(right)) ||
+        checkoutBusyness(holders, left) - checkoutBusyness(holders, right) ||
         rank(left) - rank(right) ||
         Number(isRepositoryRootProject(right)) - Number(isRepositoryRootProject(left)),
     );
