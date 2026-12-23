@@ -63,11 +63,11 @@ export function gitHubMediaUrl(url: URL): SourceControlMediaUrl | null {
   if (host === RAW_HOST) return rawFile(`https://${host}${url.pathname}${url.search}`);
   if (host === LFS_HOST) return media(`https://${host}${url.pathname}${url.search}`);
   if (!WEB_HOSTS.has(host)) return null;
-  if (ATTACHMENT_PATH_PATTERN.test(url.pathname)) {
+  if (
+    ATTACHMENT_PATH_PATTERN.test(url.pathname) ||
+    LEGACY_ATTACHMENT_PATH_PATTERN.test(url.pathname)
+  ) {
     return media(`https://github.com${url.pathname}`, { kind: "unknown", immutable: true });
-  }
-  if (LEGACY_ATTACHMENT_PATH_PATTERN.test(url.pathname)) {
-    return media(`https://github.com${url.pathname}`, { immutable: true });
   }
   if (RELEASE_DOWNLOAD_PATTERN.test(url.pathname))
     return media(`https://github.com${url.pathname}`);
