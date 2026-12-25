@@ -1,5 +1,6 @@
-import { isListedThreadLineage, type ProjectId, type ThreadId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { isThreadWorking } from "./threadInbox.ts";
