@@ -1,17 +1,17 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- fork-only test predating the rule; kept out of the upstream allowlist to avoid merge conflicts.
-import {
-  EnvironmentId,
-  SourceControlProviderKind,
-  type VcsStagingFile,
-  type VcsStagingStatusResult,
-  type VcsStatusResult,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  VcsStagingFile,
+  VcsStagingStatusResult,
+  VcsStatusResult,
+} from "@t3tools/contracts/git";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   EMPTY_VCS_ACTION_STATE,
   VcsActionRemoteFailureError,
   type VcsActionState,
 } from "@t3tools/client-runtime/state/vcs";
-import { Cause } from "effect";
+import * as Cause from "effect/Cause";
 import type { CodeViewDiffItem, SelectedLineRange } from "@pierre/diffs";
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";

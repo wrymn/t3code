@@ -1,4 +1,4 @@
-import type { VcsStagingFile } from "@t3tools/contracts";
+import type { VcsStagingFile } from "@t3tools/contracts/git";
 
 export type StagingView = "list" | "tree";
 

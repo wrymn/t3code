@@ -9,12 +9,10 @@ import {
   requiresDefaultBranchConfirmation,
   VcsActionRemoteFailureError,
 } from "@t3tools/client-runtime/state/vcs";
-import type {
-  EnvironmentId,
-  ReviewDiffFileContentsInput,
-  ScopedThreadRef,
-  VcsStagingFile,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { VcsStagingFile } from "@t3tools/contracts/git";
+import type { ReviewDiffFileContentsInput } from "@t3tools/contracts/review";
 import {
   ChevronDown,
   ChevronsDownIcon,
@@ -25,7 +23,8 @@ import {
   SearchIcon,
   TextWrapIcon,
 } from "lucide-react";
-import { Schema } from "effect";
+import { part, plural, useGT } from "gt-react";
+import * as Schema from "effect/Schema";
 import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import {
@@ -147,6 +146,7 @@ export function StagingPanel(props: {
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
 }) {
   const { environmentId, cwd, repositoryRoot } = props;
+  const gt = useGT();
   const theme = useRenderedAppearance();
   const [storedSelection, setSelection] = useState<StagingSelection | null>(null);
   const [dropTarget, setDropTarget] = useState<StagingListKind | null>(null);
@@ -278,7 +278,7 @@ export function StagingPanel(props: {
       from,
       files,
       from === "unstaged" ? stagePaths : unstagePaths,
-      from === "unstaged" ? "Stage failed" : "Unstage failed",
+      from === "unstaged" ? gt`Stage failed` : gt`Unstage failed`,
     );
 
   const applyToFiles = async (
@@ -304,7 +304,7 @@ export function StagingPanel(props: {
       toastManager.add({
         type: "error",
         title: failureTitle,
-        description: error instanceof Error ? error.message : "An error occurred.",
+        description: error instanceof Error ? error.message : gt`An error occurred.`,
       });
       return;
     }
@@ -321,8 +321,11 @@ export function StagingPanel(props: {
     const includesCommit =
       action === "commit" || action === "commit_push" || action === "commit_push_pr";
     if (requiresDefaultBranchConfirmation(action, gitStatus?.isDefaultRef ?? false)) {
+      const branch = gitStatus?.refName ?? "";
       const confirmed = await readLocalApi()?.dialogs.confirm(
-        `Push to default branch "${gitStatus?.refName}"? This publishes all unpushed commits on this branch.${includesCommit ? " Staged changes will be committed first." : ""}`,
+        includesCommit
+          ? gt`Push to default branch "${{ branch }}"? This publishes all unpushed commits on this branch. Staged changes will be committed first.`
+          : gt`Push to default branch "${{ branch }}"? This publishes all unpushed commits on this branch.`,
       );
       if (!confirmed) return;
     }
@@ -340,13 +343,13 @@ export function StagingPanel(props: {
         type: "error",
         title:
           phase === "push"
-            ? "Push failed"
+            ? gt`Push failed`
             : phase === "pr"
-              ? `${terminology.shortLabel} creation failed`
+              ? gt`${{ shortLabel: terminology.shortLabel }} creation failed`
               : phase === "commit" || action === "commit"
-                ? "Commit failed"
-                : "Source control action failed",
-        description: error instanceof Error ? error.message : "An error occurred.",
+                ? gt`Commit failed`
+                : gt`Source control action failed`,
+        description: error instanceof Error ? error.message : gt`An error occurred.`,
       });
       return;
     }
@@ -395,7 +398,7 @@ export function StagingPanel(props: {
 
   const copyPaths = (keys: Iterable<string>) =>
     writeTextToClipboard([...keys].map((key) => key.replace(/\/$/, "")).join("\n")).catch(() =>
-      toastManager.add({ type: "error", title: "Failed to copy path" }),
+      toastManager.add({ type: "error", title: gt`Failed to copy path` }),
     );
 
   const onRowKeyDown = (list: StagingListKind, row: StagingRow, event: KeyboardEvent) => {
@@ -442,13 +445,20 @@ export function StagingPanel(props: {
     const api = readLocalApi();
     if (!api || files.length === 0) return;
     const [only] = files;
-    const subject = files.length === 1 && only ? `"${only.path}"` : `${files.length} files`;
+    const count = files.length;
+    const path = count === 1 && only ? only.path : null;
     const deletes = files.some((file) => file.change === "untracked");
     const confirmed = await api.dialogs.confirm(
-      `Discard changes to ${subject}?${deletes ? " Untracked files will be deleted." : ""} This cannot be undone.`,
+      path !== null
+        ? deletes
+          ? gt`Discard changes to "${{ path }}"? Untracked files will be deleted. This cannot be undone.`
+          : gt`Discard changes to "${{ path }}"? This cannot be undone.`
+        : deletes
+          ? gt`Discard changes to ${{ count }} files? Untracked files will be deleted. This cannot be undone.`
+          : gt`Discard changes to ${{ count }} files? This cannot be undone.`,
       { variant: "destructive" },
     );
-    if (confirmed) await applyToFiles("unstaged", files, discardPaths, "Discard failed");
+    if (confirmed) await applyToFiles("unstaged", files, discardPaths, gt`Discard failed`);
   };
 
   const onRowContextMenu = async (list: StagingListKind, row: StagingRow, event: MouseEvent) => {
@@ -468,11 +478,14 @@ export function StagingPanel(props: {
     const clicked = await api.contextMenu.show(
       [
         ...fileItems,
-        { id: "copy-path", label: paths.length === 1 ? "Copy path" : "Copy paths" },
-        { id: "add-to-chat", label: "Add to chat" },
+        { id: "copy-path", label: paths.length === 1 ? gt`Copy path` : gt`Copy paths` },
+        { id: "add-to-chat", label: gt`Add to chat` },
         {
           id: "move",
-          label: list === "unstaged" ? "Stage" : "Unstage",
+          label:
+            list === "unstaged"
+              ? gt({ context: "verb, git staging area" })`Stage`
+              : gt({ context: "verb, git staging area" })`Unstage`,
           separatorBefore: true,
           disabled: !canStage,
         },
@@ -480,7 +493,7 @@ export function StagingPanel(props: {
           ? [
               {
                 id: "discard",
-                label: "Discard changes...",
+                label: gt`Discard changes...`,
                 destructive: true,
                 disabled: !canStage,
               },
@@ -508,10 +521,10 @@ export function StagingPanel(props: {
       if (!inserted) {
         toastManager.add({
           type: "error",
-          title: "Unable to add to chat",
+          title: gt`Unable to add to chat`,
           description: composer
-            ? "The chat isn't ready to accept input right now."
-            : "Open a chat for this project and try again.",
+            ? gt`The chat isn't ready to accept input right now.`
+            : gt`Open a chat for this project and try again.`,
         });
       }
     } else if (clicked === "move") {
@@ -541,30 +554,30 @@ export function StagingPanel(props: {
 
   const hasConflicts = (staging?.unstaged ?? []).some((file) => file.change === "conflicted");
   const commitDisabledReason = !commitAction.isAllowed
-    ? "This connection cannot change source control."
+    ? gt`This connection cannot change source control.`
     : moving
-      ? "Wait for staged files to finish updating."
+      ? gt`Wait for staged files to finish updating.`
       : (staging?.staged.length ?? 0) === 0
-        ? "Stage files to commit them."
+        ? gt`Stage files to commit them.`
         : hasConflicts
-          ? "Resolve merge conflicts first."
+          ? gt`Resolve merge conflicts first.`
           : null;
   const terminology = changeRequestTerminologyFor(gitStatus ?? null);
   const publishDisabledReason = !commitAction.isAllowed
-    ? "This connection cannot change source control."
+    ? gt`This connection cannot change source control.`
     : moving
-      ? "Wait for staged files to finish updating."
+      ? gt`Wait for staged files to finish updating.`
       : !gitStatus
-        ? "Git status is unavailable."
+        ? gt`Git status is unavailable.`
         : gitStatus.refName === null
-          ? "Check out a branch before publishing."
+          ? gt`Check out a branch before publishing.`
           : gitStatus.behindCount > 0
-            ? "Branch is behind upstream. Pull/rebase before publishing."
+            ? gt`Branch is behind upstream. Pull/rebase before publishing.`
             : null;
   const prDisabledReason =
     publishDisabledReason ??
     (gitStatus?.isDefaultRef
-      ? `Check out a feature branch before creating a ${terminology.singular}.`
+      ? gt`Check out a feature branch before creating a ${{ singular: terminology.singular }}.`
       : null);
   const hasStagedFiles = (staging?.staged.length ?? 0) > 0;
   const pushTarget =
@@ -572,19 +585,23 @@ export function StagingPanel(props: {
       ? `→ ${gitStatus.refName}${gitStatus.hasUpstream ? "" : " (new)"}`
       : null;
   const commitChoices: StagingCommitChoice[] = [
-    { id: "commit", label: "Commit", disabledReason: commitDisabledReason },
+    {
+      id: "commit",
+      label: gt({ context: "verb, git" })`Commit`,
+      disabledReason: commitDisabledReason,
+    },
   ];
   if (gitStatus?.hasPrimaryRemote) {
     commitChoices.push({
       id: "commit_push",
-      label: "Commit & push",
+      label: gt`Commit & push`,
       detail: pushTarget,
       disabledReason: commitDisabledReason ?? publishDisabledReason,
     });
     if (gitStatus.pr?.state !== "open") {
       commitChoices.push({
         id: "commit_push_pr",
-        label: `Commit, push & create ${terminology.shortLabel}`,
+        label: gt`Commit, push & create ${{ shortLabel: terminology.shortLabel }}`,
         detail: pushTarget,
         disabledReason: commitDisabledReason ?? prDisabledReason,
       });
@@ -592,27 +609,28 @@ export function StagingPanel(props: {
     if (!hasStagedFiles) {
       commitChoices.push({
         id: "push",
-        label: "Push",
+        label: gt({ context: "verb, git" })`Push`,
         detail: pushTarget,
         disabledReason:
-          publishDisabledReason ?? (gitStatus.aheadCount > 0 ? null : "No local commits to push."),
+          publishDisabledReason ??
+          (gitStatus.aheadCount > 0 ? null : gt`No local commits to push.`),
       });
       if (gitStatus.pr?.state !== "open") {
         commitChoices.push({
           id: "create_pr",
-          label: `Create ${terminology.shortLabel}`,
+          label: gt`Create ${{ shortLabel: terminology.shortLabel }}`,
           disabledReason:
             prDisabledReason ??
             ((gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) > 0
               ? null
-              : `No commits to include in a ${terminology.singular}.`),
+              : gt`No commits to include in a ${{ singular: terminology.singular }}.`),
         });
       }
     }
   }
 
   if (cwd === null) {
-    return <StagingMessage>Open a project to stage changes.</StagingMessage>;
+    return <StagingMessage>{gt`Open a project to stage changes.`}</StagingMessage>;
   }
   if (stagingQuery.error && !staging) {
     return <StagingMessage>{stagingQuery.error}</StagingMessage>;
@@ -660,7 +678,7 @@ export function StagingPanel(props: {
       <TooltipTrigger
         render={
           <Toggle
-            aria-label="Filter files"
+            aria-label={gt`Filter files`}
             variant="ghost"
             size="sm"
             pressed={filter !== null}
@@ -670,7 +688,7 @@ export function StagingPanel(props: {
       >
         <SearchIcon className="size-3.5" />
       </TooltipTrigger>
-      <TooltipPopup side="top">Filter files</TooltipPopup>
+      <TooltipPopup side="top">{gt`Filter files`}</TooltipPopup>
     </Tooltip>
   );
 
@@ -686,8 +704,8 @@ export function StagingPanel(props: {
             type="search"
             size="sm"
             autoFocus
-            aria-label="Filter changed files"
-            placeholder="Filter"
+            aria-label={gt`Filter changed files`}
+            placeholder={gt({ context: "verb, search field placeholder" })`Filter`}
             spellCheck={false}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
@@ -701,7 +719,7 @@ export function StagingPanel(props: {
       <TooltipTrigger
         render={
           <Toggle
-            aria-label={view === "tree" ? "Show as list" : "Show as tree"}
+            aria-label={view === "tree" ? gt`Show as list` : gt`Show as tree`}
             variant="ghost"
             size="sm"
             pressed={view === "tree"}
@@ -711,7 +729,9 @@ export function StagingPanel(props: {
       >
         <FolderTreeIcon className="size-3.5" />
       </TooltipTrigger>
-      <TooltipPopup side="top">{view === "tree" ? "Show as list" : "Show as tree"}</TooltipPopup>
+      <TooltipPopup side="top">
+        {view === "tree" ? gt`Show as list` : gt`Show as tree`}
+      </TooltipPopup>
     </Tooltip>
   );
 
@@ -721,7 +741,7 @@ export function StagingPanel(props: {
         <TooltipTrigger
           render={
             <Toggle
-              aria-label={wordWrap ? "Disable diff line wrapping" : "Enable diff line wrapping"}
+              aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
               variant="ghost"
               size="sm"
               pressed={wordWrap}
@@ -732,7 +752,7 @@ export function StagingPanel(props: {
           <TextWrapIcon className="size-3.5" />
         </TooltipTrigger>
         <TooltipPopup side="top">
-          {wordWrap ? "Disable line wrapping" : "Enable line wrapping"}
+          {wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
         </TooltipPopup>
       </Tooltip>
       <Tooltip>
@@ -740,7 +760,7 @@ export function StagingPanel(props: {
           render={
             <Toggle
               aria-label={
-                diffIgnoreWhitespace ? "Show whitespace changes" : "Hide whitespace changes"
+                diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
               }
               variant="ghost"
               size="sm"
@@ -752,7 +772,7 @@ export function StagingPanel(props: {
           <PilcrowIcon className="size-3.5" />
         </TooltipTrigger>
         <TooltipPopup side="top">
-          {diffIgnoreWhitespace ? "Show whitespace changes" : "Hide whitespace changes"}
+          {diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
         </TooltipPopup>
       </Tooltip>
       {testFileCount > 0 && (
@@ -760,7 +780,7 @@ export function StagingPanel(props: {
           <TooltipTrigger
             render={
               <Toggle
-                aria-label="Hide test files"
+                aria-label={gt`Hide test files`}
                 variant="ghost"
                 size="sm"
                 pressed={hideTestFiles}
@@ -772,8 +792,8 @@ export function StagingPanel(props: {
           </TooltipTrigger>
           <TooltipPopup side="top">
             {hideTestFiles
-              ? `Show ${testFileCount} hidden test ${testFileCount === 1 ? "file" : "files"}`
-              : "Hide test files"}
+              ? gt`${plural({ count: testFileCount }, { one: part`Show ${{ count: testFileCount }} hidden test file`, other: part`Show ${{ count: testFileCount }} hidden test files` })}`
+              : gt`Hide test files`}
           </TooltipPopup>
         </Tooltip>
       )}
@@ -856,7 +876,7 @@ export function StagingPanel(props: {
     const isUnstaged = list === "unstaged";
     return (
       <section
-        aria-label={isUnstaged ? "Unstaged changes" : "Staged changes"}
+        aria-label={isUnstaged ? gt`Unstaged changes` : gt`Staged changes`}
         className={cn("flex min-h-0 basis-0 flex-col", dropTarget === list && "bg-accent/40")}
         style={{
           flexGrow: isUnstaged ? "var(--staging-split)" : "calc(1 - var(--staging-split))",
@@ -874,14 +894,16 @@ export function StagingPanel(props: {
       >
         <header className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border px-2 text-xs text-muted-foreground">
           <h3 className="min-w-0 flex-1 truncate px-1 font-medium text-foreground">
-            {isUnstaged ? "Unstaged" : "Staged"}
+            {isUnstaged
+              ? gt({ context: "git files, list heading" })`Unstaged`
+              : gt({ context: "git files, list heading" })`Staged`}
           </h3>
           {files.length > 0 ? (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
-                    aria-label={isUnstaged ? "Stage all" : "Unstage all"}
+                    aria-label={isUnstaged ? gt`Stage all` : gt`Unstage all`}
                     variant="ghost"
                     size="icon-xs"
                     // A truncated status does not list every file, so "all" would be a lie.
@@ -897,7 +919,13 @@ export function StagingPanel(props: {
                 )}
               </TooltipTrigger>
               <TooltipPopup side="top">
-                {`${isUnstaged ? "Stage" : "Unstage"} all${query === "" && !hidingTests ? "" : " shown"}`}
+                {query === "" && !hidingTests
+                  ? isUnstaged
+                    ? gt`Stage all`
+                    : gt`Unstage all`
+                  : isUnstaged
+                    ? gt`Stage all shown`
+                    : gt`Unstage all shown`}
               </TooltipPopup>
             </Tooltip>
           ) : null}
@@ -907,19 +935,21 @@ export function StagingPanel(props: {
             disabled={!canStage || moving || chosen.length === 0}
             onClick={() => void move(list, chosen)}
           >
-            {isUnstaged ? "Stage" : "Unstage"}
+            {isUnstaged
+              ? gt({ context: "verb, git staging area" })`Stage`
+              : gt({ context: "verb, git staging area" })`Unstage`}
           </Button>
         </header>
         <div role="listbox" aria-multiselectable className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {files.length === 0 ? (
             <p className="px-3 py-2 text-xs text-muted-foreground">
               {(staging?.[list] ?? []).some((file) => matches(file) && !isMovedAway(list, file))
-                ? "Only hidden test files."
+                ? gt`Only hidden test files.`
                 : (staging?.[list].length ?? 0) > 0
-                  ? "No matches."
+                  ? gt`No matches.`
                   : isUnstaged
-                    ? "No unstaged changes."
-                    : "Nothing staged."}
+                    ? gt`No unstaged changes.`
+                    : gt`Nothing staged.`}
             </p>
           ) : (
             rows[list].map((row, index) => renderRow(list, row, index === 0))
@@ -962,7 +992,7 @@ export function StagingPanel(props: {
             composerDraftTarget={props.composerDraftTarget}
           />
         ) : (
-          <StagingMessage>Select a file to see its changes.</StagingMessage>
+          <StagingMessage>{gt`Select a file to see its changes.`}</StagingMessage>
         )}
       </div>
       <aside
@@ -973,7 +1003,7 @@ export function StagingPanel(props: {
       >
         <ResizeHandle
           orientation="vertical"
-          label="Resize file lists"
+          label={gt`Resize file lists`}
           onResize={resizeLists}
           onCommit={setListsWidth}
           onCancel={() => applyListsWidth(listsWidth)}
@@ -988,7 +1018,7 @@ export function StagingPanel(props: {
         {filterStrip}
         {staging?.truncated ? (
           <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
-            Showing the first {staging.unstaged.length + staging.staged.length} changed files.
+            {gt`Showing the first ${{ count: staging.unstaged.length + staging.staged.length }} changed files.`}
           </p>
         ) : null}
         <div
@@ -1000,7 +1030,7 @@ export function StagingPanel(props: {
           <div className="relative border-t border-border">
             <ResizeHandle
               orientation="horizontal"
-              label="Resize staged and unstaged lists"
+              label={gt`Resize staged and unstaged lists`}
               onResize={resizeListSplit}
               onCommit={setListSplit}
               onCancel={() => applyListSplit(listSplit)}
@@ -1098,6 +1128,7 @@ function StagingFileDiff(props: {
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
 }) {
   const { file } = props;
+  const gt = useGT();
   const conflicted = file.change === "conflicted";
   const contents = useEnvironmentQuery(
     conflicted
@@ -1116,7 +1147,7 @@ function StagingFileDiff(props: {
         }),
   );
   if (conflicted) {
-    return <StagingMessage>Resolve the conflict, then stage the file.</StagingMessage>;
+    return <StagingMessage>{gt`Resolve the conflict, then stage the file.`}</StagingMessage>;
   }
   if (contents.error && !contents.data) return <StagingMessage>{contents.error}</StagingMessage>;
   if (!contents.data) return null;
@@ -1142,6 +1173,7 @@ function StagingFileDiff(props: {
       pendingFiles={[]}
       sectionId={`staging:${props.list}`}
       relatedSectionIds={[props.list === "staged" ? "staging:unstaged" : "staging:staged"]}
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the agent with review comments
       sectionTitle={props.list === "staged" ? "Staged changes" : "Unstaged changes"}
       composerDraftTarget={props.composerDraftTarget}
       renderHeaderFilenameSuffix={() => null}
