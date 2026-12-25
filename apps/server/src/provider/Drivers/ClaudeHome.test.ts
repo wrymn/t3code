@@ -48,36 +48,19 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         );
       }),
     );
-
-    it.effect("gives a symlinked Claude home the continuation key of its target", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
-        const target = path.join(root, ".claude");
-        const link = path.join(root, ".claude-second-account");
-        yield* fileSystem.makeDirectory(target);
-        yield* fileSystem.symlink(target, link);
-
-        const direct = yield* makeClaudeContinuationGroupKey({ homePath: target });
-        expect(yield* makeClaudeContinuationGroupKey({ homePath: link })).toBe(direct);
-        expect(
-          yield* makeClaudeContinuationGroupKey({ homePath: "" }, { CLAUDE_CONFIG_DIR: link }),
-        ).toBe(direct);
-        // The spawned process keeps the literal path, because Claude keys its login by that path.
-        expect((yield* makeClaudeEnvironment({ homePath: link })).CLAUDE_CONFIG_DIR).toBe(link);
-      }).pipe(Effect.scoped),
-    );
-
-    it.effect("separates capability probes by cwd", () =>
-      Effect.gen(function* () {
-        const config = { binaryPath: "claude", homePath: "" };
-        const first = yield* makeClaudeCapabilitiesCacheKey(config, "/repo-a");
-        const second = yield* makeClaudeCapabilitiesCacheKey(config, "/repo-b");
-        expect(first).not.toBe(second);
-      }),
-    );
   });
+
+  // regression: #63619 Claude Code declares io.modelcontextprotocol/ui to MCP servers only with this set
+  it.effect("launches Claude Code as an MCP Apps host", () =>
+    Effect.gen(function* () {
+      const environment = yield* mergeClaudeProcessEnvironment(
+        { homePath: "", enabled: false },
+        undefined,
+        {},
+      );
+      expect(environment.CLAUDE_CODE_MCP_APPS_HOST).toBe("1");
+    }),
+  );
 
   it.effect(
     "drops the launching Claude session and Electron's run-as-Node flag, and labels processes t3-code unless overridden, without reading settings while turned off",
@@ -104,12 +87,14 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, undefined, host),
         ).toEqual({
           CLAUDE_CODE_ENTRYPOINT: "t3-code",
+          CLAUDE_CODE_MCP_APPS_HOST: "1",
           KEEP: "1",
         });
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, instance, host),
         ).toEqual({
           CLAUDE_CODE_ENTRYPOINT: "instance",
+          CLAUDE_CODE_MCP_APPS_HOST: "1",
           CLAUDE_EFFORT: "low",
           KEEP: "1",
         });

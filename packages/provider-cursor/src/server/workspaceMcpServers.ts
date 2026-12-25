@@ -9,6 +9,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { resolveSpawnCommand } from "@t3tools/shared/shell";
 
 // The SDK's own placeholder grammar: `${env:NAME}`, `${NAME}` and `${NAME:-default}`.
 const PLACEHOLDER_PATTERN = /\$\{(?:env:([A-Za-z_][A-Za-z0-9_]*)|([^:}]+)(?::-([^}]*))?)\}/g;
@@ -102,11 +103,13 @@ export const cursorWorkspaceMcpServers = Effect.fn("cursorWorkspaceMcpServers")(
     );
 
   const hostEnvironment = yield* HostProcess.Environment;
+  const git = yield* resolveSpawnCommand("git", ["rev-parse", "--show-toplevel"]);
   const root = yield* spawnAndCollect(
     "git",
-    ChildProcess.make("git", ["rev-parse", "--show-toplevel"], { cwd }),
+    ChildProcess.make(git.command, git.args, { cwd, shell: git.shell }),
   ).pipe(Effect.option);
-  const projectRoot = Option.isSome(root) && root.value.code === 0 ? root.value.stdout.trim() : cwd;
+  const projectRoot =
+    Option.isSome(root) && root.value.code === 0 ? root.value.stdout.replace(/\n$/, "") : cwd;
   const userHome = yield* HostProcess.HomeDirectory;
   const cursorDataDirectory = hostEnvironment.CURSOR_DATA_DIR || path.join(userHome, ".cursor");
   const loadDisabled = fileSystem

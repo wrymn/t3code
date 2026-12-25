@@ -1,3 +1,4 @@
+import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   IssueCapabilities,
   IssueCommentAudience,
@@ -6,13 +7,10 @@ import {
   IssueState,
   IssueTrackerKind,
   IssueUnavailableError,
-  McpCapabilityUnavailableError,
-  OrchestratorMcpFailure,
-  ProjectId,
-  ThreadId,
   ThreadIssueLinkSource,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -190,7 +188,7 @@ export const ReadIssueResult = Schema.Struct({
       internal: Schema.optional(Schema.Boolean),
     }),
   ),
-  /** Older comments exist beyond the page returned. */
+  /** True when older comments remain or comments could not be read. */
   commentsTruncated: Schema.Boolean,
   linkedPullRequests: Schema.Array(
     Schema.Struct({
