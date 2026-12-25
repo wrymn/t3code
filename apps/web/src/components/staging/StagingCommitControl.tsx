@@ -1,5 +1,6 @@
 import { ChevronDownIcon } from "lucide-react";
-import type { GitStackedAction } from "@t3tools/contracts";
+import type { GitStackedAction } from "@t3tools/contracts/git";
+import { useGT } from "gt-react";
 import { useId, useRef } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -37,13 +38,14 @@ export function StagingCommitControl(props: {
   readonly onSelect: (id: StagingCommitChoiceId) => void;
 }) {
   const { commit, moreChoices, busyLabel, targetLabel, onSelect } = props;
+  const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
   const commitReason = busyLabel === null ? (commit.disabledReason ?? null) : null;
   const commitTooltip = busyLabel === null ? (commitReason ?? targetLabel) : null;
 
   return (
-    <ButtonGroup ref={anchorRef} className="w-full" aria-label="Commit actions">
+    <ButtonGroup ref={anchorRef} className="w-full" aria-label={gt`Commit actions`}>
       <Tooltip>
         {/* Opens instantly so the target branch or blocking reason is seen before clicking Commit. */}
         <TooltipTrigger
@@ -81,7 +83,7 @@ export function StagingCommitControl(props: {
           <ButtonGroupSeparator />
           <Menu>
             <MenuTrigger
-              render={<Button size="compact" aria-label="More commit actions" />}
+              render={<Button size="compact" aria-label={gt`More commit actions`} />}
               disabled={busyLabel !== null}
             >
               <ChevronDownIcon aria-hidden="true" />

@@ -1,4 +1,4 @@
-import type { VcsStagingFile, VcsStagingStatusResult } from "@t3tools/contracts";
+import type { VcsStagingFile, VcsStagingStatusResult } from "@t3tools/contracts/git";
 
 export type StagingListKind = "unstaged" | "staged";
 

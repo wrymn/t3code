@@ -1,4 +1,4 @@
-import type { VcsStagingFile, VcsStagingStatusResult } from "@t3tools/contracts";
+import type { VcsStagingFile, VcsStagingStatusResult } from "@t3tools/contracts/git";
 import { describe, expect, it } from "vite-plus/test";
 
 import { applyStagingMoves, isStagingMoveActive, type StagingMove } from "./stagingMoves";

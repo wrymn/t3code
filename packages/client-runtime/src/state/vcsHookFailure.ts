@@ -1,15 +1,14 @@
+import { EnvironmentId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type GitActionProgressEvent,
   type GitActionProgressPhase,
   type GitRunStackedActionResult,
   GitStackedAction,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { runAtomCommand, type AtomCommand, type AtomCommandResult } from "./runtime.ts";
 import {

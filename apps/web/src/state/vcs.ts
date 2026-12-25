@@ -6,7 +6,8 @@ import {
 import { withVcsHookFailures } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import { withVcsStaging } from "@t3tools/client-runtime/state/vcs-staging";
 import * as Equal from "effect/Equal";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { subscribeDocumentReturn } from "../lib/documentActivity";
