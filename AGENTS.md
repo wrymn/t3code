@@ -150,7 +150,7 @@ For mobile verification, a missing or outdated native client is an install step,
 
 ## Local fork workflow
 
-- The local updater builds the upstream release tag plus `main` and every local `fork/*` branch. `fork-release` is disposable build output; never put original fixes there.
+- The local updater builds the upstream release tag plus `main` and every local `fork/*` branch, using the pushed copy when it is ahead. The app offers only the version `scripts/fork-verify.sh` last published to `origin/fork-verified`, so push finished `fork/*` work. `fork-release` is disposable build output; never put original fixes there.
 - Improvements intended for Lukas's installed fork must land on an appropriate `fork/*` branch before completion. Reuse the owning feature branch when possible. Keep experiments outside `fork/*` until they are ready to ship.
 - Before declaring a local improvement ready for update, verify its completed commits are reachable from `main` or a `fork/*` branch. A commit on `feature/*` or `t3/*` alone is not included.
 - Keep shared fork instructions on `main`. New independent fork branches should start from `main`; existing branches receive instruction updates by merging `main`.

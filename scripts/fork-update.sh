@@ -2,6 +2,7 @@
 # Rebuilds this fork for an upstream release: resets a dedicated release
 # worktree to the upstream release tag, merges the fork branch (main) and every
 # fork/* feature branch, builds the mac app, and prints the built .app path.
+# Each branch is merged from origin when the pushed copy is ahead of the local one.
 # The desktop app runs this from its update button (see
 # apps/desktop/src/electron/ForkUpdater.ts). scripts/fork-status.sh lists the
 # feature branches.
@@ -59,6 +60,8 @@ main() {
 
   echo "@progress 2"
   git fetch "$upstream" --tags --quiet >>"$log" 2>&1 || fail "git fetch $upstream failed (log: $log)"
+  # Offline or unpushed work still builds from the local branches.
+  git fetch origin --quiet >>"$log" 2>&1 || echo "git fetch origin failed; using local branches" >>"$log"
   git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || fail "Upstream tag $tag not found"
   # Builds regenerate tracked files, so leftovers are expected. Stash them
   # instead of failing, so nothing is lost and the next update still runs.
@@ -137,7 +140,9 @@ fail() {
 }
 
 merge() {
-  if ! T3CODE_FORK_UPDATE=1 git merge --no-edit "$1" >>"$log" 2>&1; then
+  source=$1
+  if git merge-base --is-ancestor "$1" "origin/$1" 2>/dev/null; then source=origin/$1; fi
+  if ! T3CODE_FORK_UPDATE=1 git merge --no-edit "$source" >>"$log" 2>&1; then
     conflicts=$(git diff --name-only --diff-filter=U | head -n 5 | tr '\n' ' ')
     git merge --abort >/dev/null 2>&1
     fail "$1 conflicts with $tag in: $conflicts. Merge $tag into $1, resolve, commit, then update again."
