@@ -9,13 +9,13 @@ import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "../CommandPalett
 
 export function stagingPaletteItems(
   gt: ReturnType<typeof useGT>,
-  thread: Pick<
-    EnvironmentThreadShell,
-    "environmentId" | "id" | "projectId" | "worktreePath"
-  > | null,
+  thread:
+    | Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId" | "worktreePath">
+    | null
+    | undefined,
   projectByKey: ReadonlyMap<string, { readonly workspaceRoot: string }>,
 ): ReadonlyArray<CommandPaletteActionItem> {
-  if (thread === null) return [];
+  if (!thread) return [];
   const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
   if (project === undefined) return [];
   const cwd = thread.worktreePath ?? project.workspaceRoot;
