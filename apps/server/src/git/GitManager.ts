@@ -2956,11 +2956,11 @@ export const make = Effect.gen(function* () {
       branch: string | null;
       commitMessage?: string;
       includeBranch?: boolean;
-      selection?: GitVcsDriver.GitCommitSelection;
+      filePaths?: GitVcsDriver.GitCommitSelection;
       settings: SourceControlTextGenerationSettings;
     }) {
       const customCommit = parseCustomCommitMessage(input.commitMessage ?? "");
-      const context = yield* gitCore.prepareCommitContext(input.cwd, input.selection, {
+      const context = yield* gitCore.prepareCommitContext(input.cwd, input.filePaths, {
         includePatch: customCommit === null,
       });
       if (!context) {
@@ -3015,7 +3015,7 @@ export const make = Effect.gen(function* () {
     branch: string | null,
     commitMessage?: string,
     preResolvedSuggestion?: CommitAndBranchSuggestion,
-    selection?: GitVcsDriver.GitCommitSelection,
+    filePaths?: GitVcsDriver.GitCommitSelection,
     progressReporter?: GitActionProgressReporter,
     actionId?: string,
     expectedBranch?: string,
@@ -3050,7 +3050,7 @@ export const make = Effect.gen(function* () {
         cwd,
         branch,
         ...(commitMessage ? { commitMessage } : {}),
-        ...(selection ? { selection } : {}),
+        ...(filePaths ? { filePaths } : {}),
         settings,
       });
     }
@@ -3113,13 +3113,13 @@ export const make = Effect.gen(function* () {
       .commit(cwd, suggestion.subject, suggestion.body, {
         timeoutMs: COMMIT_TIMEOUT_MS,
         ...(expectedBranch !== undefined ? { expectedBranch } : {}),
-        ...(selection === "staged"
+        ...(filePaths === "staged"
           ? suggestion.indexTree === undefined
             ? {}
             : { expectedIndexTree: suggestion.indexTree }
           : {
               stage: {
-                ...(selection ? { filePaths: selection } : {}),
+                ...(filePaths ? { filePaths } : {}),
                 ...(!preResolvedSuggestion && customCommit ? { unverified: true } : {}),
               },
             }),
@@ -4968,7 +4968,7 @@ export const make = Effect.gen(function* () {
     recordCheckout: (branch: string) => Effect.Effect<void>,
     beforeCheckout: Effect.Effect<void, GitManagerServiceError>,
     commitMessage?: string,
-    selection?: GitVcsDriver.GitCommitSelection,
+    filePaths?: GitVcsDriver.GitCommitSelection,
   ) {
     // A detached checkout is identified by its commit; an unborn one has neither.
     const readStartPoint = Effect.fn("GitManager.readStartPoint")(function* (
@@ -4986,7 +4986,7 @@ export const make = Effect.gen(function* () {
       cwd,
       branch,
       ...(commitMessage ? { commitMessage } : {}),
-      ...(selection ? { selection } : {}),
+      ...(filePaths ? { filePaths } : {}),
       includeBranch: true,
       settings,
     });

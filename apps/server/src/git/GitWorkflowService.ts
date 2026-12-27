@@ -27,14 +27,12 @@ import {
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   type VcsStatusResult,
-  type VcsStagingPathsInput,
-  type VcsStagingStatusInput,
-  type VcsStagingStatusResult,
 } from "@t3tools/contracts/git";
 import type { VcsError } from "@t3tools/contracts/vcs";
 
 import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { guardGitStaging, type GitStagingOperations } from "../vcs/GitStaging.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 
@@ -106,12 +104,6 @@ export class GitWorkflowService extends Context.Service<
     readonly listRefs: (
       input: VcsListRefsInput,
     ) => Effect.Effect<VcsListRefsResult, GitCommandError>;
-    readonly getStagingStatus: (
-      input: VcsStagingStatusInput,
-    ) => Effect.Effect<VcsStagingStatusResult, GitCommandError>;
-    readonly stagePaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
-    readonly unstagePaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
-    readonly discardPaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
     readonly createWorktree: (
       input: VcsCreateWorktreeInput,
       options?: GitVcsDriver.CreateWorktreeOptions,
@@ -181,7 +173,7 @@ export class GitWorkflowService extends Context.Service<
       readonly oldBranch: string;
       readonly newBranch: string;
     }) => Effect.Effect<{ readonly branch: string }, GitManagerServiceError>;
-  }
+  } & GitStagingOperations
 >()("t3/git/GitWorkflowService") {}
 
 function nonRepositoryLocalStatus(): VcsStatusLocalResult {
@@ -615,26 +607,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         );
       },
     ),
-    getStagingStatus: Effect.fn("GitWorkflowService.getStagingStatus")(function (input) {
-      return ensureGitCommand("GitWorkflowService.getStagingStatus", input.cwd).pipe(
-        Effect.andThen(git.getStagingStatus(input.cwd)),
-      );
-    }),
-    stagePaths: Effect.fn("GitWorkflowService.stagePaths")(function (input) {
-      return ensureGitCommand("GitWorkflowService.stagePaths", input.cwd).pipe(
-        Effect.andThen(git.stagePaths(input)),
-      );
-    }),
-    unstagePaths: Effect.fn("GitWorkflowService.unstagePaths")(function (input) {
-      return ensureGitCommand("GitWorkflowService.unstagePaths", input.cwd).pipe(
-        Effect.andThen(git.unstagePaths(input)),
-      );
-    }),
-    discardPaths: Effect.fn("GitWorkflowService.discardPaths")(function (input) {
-      return ensureGitCommand("GitWorkflowService.discardPaths", input.cwd).pipe(
-        Effect.andThen(git.discardPaths(input)),
-      );
-    }),
+    ...guardGitStaging(git, (operation, cwd) =>
+      ensureGitCommand(`GitWorkflowService.${operation}`, cwd),
+    ),
     resolveDefaultBranchName: Effect.fn("GitWorkflowService.resolveDefaultBranchName")(
       function (cwd, remoteName) {
         return ensureGitCommand("GitWorkflowService.resolveDefaultBranchName", cwd).pipe(

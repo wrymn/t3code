@@ -32,8 +32,6 @@ import {
   type VcsListRefsResult,
   type VcsPullResult,
   type VcsRemoveWorktreeInput,
-  type VcsStagingPathsInput,
-  type VcsStagingStatusResult,
   type VcsStatusInput,
   type VcsStatusResult,
 } from "@t3tools/contracts/git";
@@ -57,6 +55,7 @@ import { isMissingExecutable } from "@t3tools/source-control-core/server/discove
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
+import type { GitStagingOperations } from "./GitStaging.ts";
 import {
   makeGitVcsDriverCore,
   PATCH_RENDER_PREFIX_ARGS,
@@ -500,7 +499,7 @@ export class GitVcsDriver extends Context.Service<
     readonly readRefSnapshot: (cwd: string, refs?: string) => Effect.Effect<string | null>;
     readonly prepareCommitContext: (
       cwd: string,
-      selection?: GitCommitSelection,
+      filePaths?: GitCommitSelection,
       options?: { readonly includePatch?: boolean },
     ) => Effect.Effect<GitPreparedCommitContext | null, GitCommandError>;
     readonly commit: (
@@ -545,13 +544,6 @@ export class GitVcsDriver extends Context.Service<
     readonly getReviewDiffFileContents: (
       input: ReviewDiffFileContentsInput,
     ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
-    readonly getStagingStatus: (
-      cwd: string,
-    ) => Effect.Effect<VcsStagingStatusResult, GitCommandError>;
-    readonly stagePaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
-    readonly unstagePaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
-    /** Drops unstaged changes: tracked files return to the index, untracked files are deleted. */
-    readonly discardPaths: (input: VcsStagingPathsInput) => Effect.Effect<void, GitCommandError>;
     readonly readConfigValue: (
       cwd: string,
       key: string,
@@ -688,7 +680,7 @@ export class GitVcsDriver extends Context.Service<
     /** Drops cached refs after something outside this driver changed them, such as a clone into `cwd`. */
     readonly invalidateRefs: (cwd: string) => Effect.Effect<void>;
     readonly listLocalBranchNames: (cwd: string) => Effect.Effect<string[], GitCommandError>;
-  }
+  } & GitStagingOperations
 >()("t3/vcs/GitVcsDriver") {}
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
