@@ -18,6 +18,7 @@ import {
 import type {
   OrchestrationV2Command,
   OrchestrationV2Run,
+  OrchestrationV2Subagent,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -37,7 +38,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Scheduler from "effect/Scheduler";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
@@ -550,17 +553,38 @@ it.effect(
       });
 
       // Waiting with untilDelegatedWorkSettled stays open while the child is still running.
-      const waiter = yield* threads
-        .waitForThread({
-          projectId,
-          threadId: parentId,
-          runId: firstRun.id,
-          untilDelegatedWorkSettled: true,
-          timeoutMs: 60_000,
-        })
-        .pipe(Effect.forkChild);
+      const wait = threads.waitForThread({
+        projectId,
+        threadId: parentId,
+        runId: firstRun.id,
+        untilDelegatedWorkSettled: true,
+        timeoutMs: 60_000,
+      });
+      const waiter = yield* wait.pipe(Effect.forkChild);
       yield* TestClock.adjust("50 millis");
       expect(waiter.pollUnsafe()).toBeUndefined();
+
+      // Hold a second wait's read after it saw the child still running.
+      const getThreadRecords = orchestrator.getThreadRecords;
+      const sawRunning = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const reads = vi
+        .spyOn(orchestrator, "getThreadRecords")
+        .mockImplementation((threadId, fields, options) => {
+          const read = getThreadRecords(threadId, fields, options);
+          return fields.includes("subagents") && !Deferred.isDoneUnsafe(sawRunning)
+            ? read.pipe(
+                Effect.tap(() =>
+                  Deferred.succeed(sawRunning, undefined).pipe(
+                    Effect.andThen(Deferred.await(release)),
+                  ),
+                ),
+              )
+            : read;
+        });
+      yield* Effect.addFinalizer(() => Effect.sync(() => reads.mockRestore()));
+      const readingWaiter = yield* wait.pipe(Effect.forkChild);
+      yield* Deferred.await(sawRunning);
 
       // Completing the delegated child (without finishing the unrelated queued run) resolves the wait.
       const childRun = (yield* orchestrator.getThreadProjection(childId)).runs[0]!;
@@ -597,9 +621,28 @@ it.effect(
         taskId: subagent.id,
       });
 
-      const waited = yield* Fiber.join(waiter);
-      expect(waited.run?.id).toBe(firstRun.id);
-      expect(waited.run?.status).toBe("completed");
+      // No later event would wake this wait, so it must not decide from the held read.
+      const lateWaiter = yield* wait.pipe(
+        // Runs it up to the held read before the release.
+        Effect.provideService(Scheduler.MaxOpsBeforeYield, Number.POSITIVE_INFINITY),
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* Deferred.succeed(release, undefined);
+
+      for (const fiber of [waiter, readingWaiter, lateWaiter]) {
+        expect(yield* Fiber.join(fiber)).toMatchObject({
+          timedOut: false,
+          run: { id: firstRun.id, status: "completed" },
+          resultRun: { id: firstRun.id },
+        });
+      }
+
+      // Once the work settles, two simultaneous waits need one delegated work read.
+      reads.mockClear();
+      yield* Effect.all([wait, wait], { concurrency: "unbounded" }).pipe(
+        Effect.provideService(Scheduler.MaxOpsBeforeYield, Number.POSITIVE_INFINITY),
+      );
+      expect(reads.mock.calls.filter(([, fields]) => fields.includes("subagents"))).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   },
 );
@@ -1026,6 +1069,73 @@ it.effect(
 );
 
 it.effect(
+  "waitForThread untilOutput returns the result a restart's rerun submitted after a later message",
+  () =>
+    Effect.gen(function* () {
+      const { threads, sink, recovery, now, thread, providerThreadId, awaiting, later } =
+        yield* awaitedCommandBeforeLaterRun;
+      const outputSchema = { required: ["built"] };
+      yield* sink.write({
+        events: [runEvent("run:asked", "run.updated", { ...awaiting, outputSchema })],
+      });
+      yield* recovery.reconcile("startup");
+      const continuation = makeRun(thread.id, RunId.make("continuation"), now, {
+        ordinal: 3,
+        providerThreadId,
+        restartContinuationOfRunId: later.id,
+        outputSchema,
+        status: "running",
+        completedAt: null,
+      });
+      yield* sink.commitCommand({
+        commandId: CommandId.make("continued"),
+        threadId: thread.id,
+        commandType: "message.dispatch",
+        acceptedAt: now,
+        events: [runEvent("run:continuation", "run.created", continuation)],
+        effects: [],
+        cancelUnsettledEffects: {
+          effectTypes: ["provider-runtime.continue"],
+          reason: "The continuation ran.",
+        },
+      });
+
+      const startWait = threads
+        .waitForThread({
+          threadId: thread.id,
+          projectId: thread.projectId,
+          runId: awaiting.id,
+          untilOutput: true,
+          timeoutMs: 1000,
+        })
+        .pipe(Effect.forkChild);
+      // A workflow step reads an unfinished rerun as a stopped turn, so a timeout names the asked run.
+      const early = yield* startWait;
+      yield* TestClock.adjust(1000);
+      expect(yield* Fiber.join(early)).toMatchObject({ timedOut: true, run: { id: awaiting.id } });
+
+      const waiter = yield* startWait;
+      yield* TestClock.adjust(0);
+      yield* sink.write({
+        events: [
+          runEvent("run:continuation:done", "run.updated", {
+            ...continuation,
+            status: "completed",
+            completedAt: now,
+            output: { value: { built: true }, submittedAt: DateTime.formatIso(now) },
+          }),
+        ],
+      });
+      yield* TestClock.adjust(1000);
+      const waited = yield* Fiber.join(waiter);
+      expect({ timedOut: waited.timedOut, output: waited.run?.output?.value }).toEqual({
+        timedOut: false,
+        output: { built: true },
+      });
+    }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect(
   "waitForThread answers for a finished run while a restart reruns an earlier run's command",
   () =>
     Effect.gen(function* () {
@@ -1430,63 +1540,370 @@ it.effect("stopDelegatedTasks reads no finished child on its own", () =>
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("interruptThread reports a named run that finishes before the interrupt commits", () =>
+const stopHistoryId = ThreadId.make("thread:stop-remote-history");
+const finishedRemoteChild = {
+  environmentId: EnvironmentId.make("environment:box"),
+  threadId: ThreadId.make("thread:there"),
+  label: "Box",
+  stoppedThere: true,
+};
+const delegatedTaskEvent = (
+  id: string,
+  now: DateTime.Utc,
+  fields: Partial<OrchestrationV2Subagent>,
+) => ({
+  id: EventId.make(`task:${id}:${fields.status ?? "completed"}`),
+  type: "subagent.updated" as const,
+  threadId: stopHistoryId,
+  occurredAt: now,
+  payload: {
+    id: NodeId.make(id),
+    threadId: stopHistoryId,
+    runId: null,
+    parentNodeId: NodeId.make("parent-node"),
+    origin: "app_owned" as const,
+    createdBy: "agent" as const,
+    driver,
+    providerInstanceId: codexInstanceId,
+    providerThreadId: null,
+    childThreadId: null,
+    nativeTaskRef: null,
+    prompt: "Do child work",
+    title: null,
+    model: null,
+    status: "completed" as const,
+    result: "Done",
+    startedAt: now,
+    completedAt: now,
+    updatedAt: now,
+    ...fields,
+  },
+});
+
+it.effect("stopDelegatedTasks stops running work before finished remote tasks at any depth", () =>
   Effect.gen(function* () {
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
     const sink = yield* EventSink.EventSinkV2;
-    const threadId = ThreadId.make("thread:interrupt-race");
-    const projectId = ProjectId.make("project:interrupt-race");
-    yield* orchestrator.dispatch({
-      type: "thread.create",
-      commandId: CommandId.make("create"),
-      threadId,
-      projectId,
-      title: "Interrupt race",
-      modelSelection,
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      branch: null,
-      worktreePath: null,
-      createdBy: "user",
-      creationSource: "web",
+    const now = yield* DateTime.now;
+    const childId = ThreadId.make(`${stopHistoryId}:child`);
+    const nestedId = ThreadId.make(`${stopHistoryId}:nested`);
+    const nestedTask = delegatedTaskEvent("nested-remote", now, {
+      threadId: nestedId,
+      remoteChild: finishedRemoteChild,
     });
-    const { run, now } = yield* startRunningTurn(threadId);
-    const turn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns[0]!;
-    const finish = sink.write({
+    yield* sink.write({
       events: [
-        {
-          id: EventId.make("turn-completed"),
-          type: "provider-turn.updated",
-          threadId,
-          runId: run.id,
-          occurredAt: now,
-          payload: { ...turn, status: "completed", completedAt: now },
-        },
-        runEvent("run-completed", "run.updated", { ...run, status: "completed", completedAt: now }),
+        threadCreatedEvent("parent", makeThread(stopHistoryId, now)),
+        threadCreatedEvent("child", makeThread(childId, now)),
+        runEvent("child-run", "run.created", makeRun(childId, RunId.make("child-run"), now)),
+        delegatedTaskEvent("remote-old", now, { remoteChild: finishedRemoteChild }),
+        delegatedTaskEvent("remote-new", now, {
+          remoteChild: finishedRemoteChild,
+          startedAt: DateTime.add(now, { seconds: 1 }),
+        }),
+        // Walked before the running tasks, with a finished remote task of its own.
+        threadCreatedEvent("nested", makeThread(nestedId, now)),
+        { ...nestedTask, threadId: nestedId },
+        delegatedTaskEvent("nested", now, {
+          childThreadId: nestedId,
+          status: "running",
+          result: null,
+          startedAt: DateTime.add(now, { seconds: 1 }),
+          completedAt: null,
+        }),
+        delegatedTaskEvent("running", now, {
+          childThreadId: childId,
+          status: "running",
+          result: null,
+          startedAt: DateTime.add(now, { seconds: 2 }),
+          completedAt: null,
+        }),
+        delegatedTaskEvent("remote-running", now, {
+          remoteChild: { ...finishedRemoteChild, stoppedThere: undefined },
+          status: "running",
+          result: null,
+          startedAt: DateTime.add(now, { seconds: 3 }),
+          completedAt: null,
+        }),
       ],
     });
-    const dispatch = orchestrator.dispatch;
-    const finishFirst = vi
-      .spyOn(orchestrator, "dispatch")
-      .mockImplementation((command) =>
-        finish.pipe(Effect.orDie, Effect.andThen(dispatch(command))),
-      );
-    yield* Effect.addFinalizer(() => Effect.sync(() => finishFirst.mockRestore()));
-
-    const result = yield* threads.interruptThread({
-      projectId,
-      threadId,
-      commandId: CommandId.make("interrupt"),
-      runId: run.id,
+    const sent: Array<unknown> = [];
+    yield* threads.stopDelegatedTasks({
+      threadId: stopHistoryId,
+      commandId: CommandId.make("stop"),
+      remoteDispatch: (command) =>
+        Effect.gen(function* () {
+          const childStop = yield* receipts.getByCommandId(CommandId.make(`stop:stop:${childId}`));
+          const nestedStop = yield* receipts.getByCommandId(
+            CommandId.make(`stop:stop:nested-remote`),
+          );
+          sent.push({
+            command,
+            childStopped: Option.isSome(childStop),
+            nestedRemoteStopped: Option.isSome(nestedStop),
+          });
+          return yield* orchestrator.dispatch(command);
+        }).pipe(Effect.orDie),
     });
-
-    expect(result).toMatchObject({
-      type: "already_terminal",
-      run: { id: run.id, status: "completed" },
-    });
+    expect(sent).toMatchObject([
+      {
+        command: { type: "delegated_task.remote.complete", taskId: "remote-running" },
+        childStopped: true,
+        nestedRemoteStopped: false,
+      },
+      {
+        command: { type: "delegated_task.remote.stop", taskId: "remote-old" },
+        childStopped: true,
+      },
+      {
+        command: { type: "delegated_task.remote.stop", taskId: "remote-new" },
+        childStopped: true,
+      },
+    ]);
+    const nested = yield* threads.getThreadRecords(nestedId, ["subagents"]);
+    expect(nested.subagents[0]?.remoteChild?.stoppedThere).toBe(false);
   }).pipe(Effect.provide(makeLayer())),
 );
+
+it.effect(
+  "a stopDelegatedTasks retried after its events are pruned stops no remote task again",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const startedAt = DateTime.add(now, { seconds: 1 });
+      yield* sink.write({
+        events: [
+          threadCreatedEvent("parent", makeThread(stopHistoryId, now)),
+          delegatedTaskEvent("finished", now, { remoteChild: finishedRemoteChild }),
+          delegatedTaskEvent("finishing", now, {
+            remoteChild: { ...finishedRemoteChild, stoppedThere: undefined },
+            status: "running",
+            result: null,
+            startedAt,
+            completedAt: null,
+          }),
+        ],
+      });
+      const stop = { threadId: stopHistoryId, commandId: CommandId.make("stop") };
+      yield* threads.stopDelegatedTasks({
+        ...stop,
+        remoteDispatch: (command) =>
+          Effect.gen(function* () {
+            // Its result lands after Stop read it as running.
+            if (command.type === "delegated_task.remote.complete") {
+              yield* sink
+                .write({
+                  events: [
+                    delegatedTaskEvent("finishing", now, {
+                      remoteChild: finishedRemoteChild,
+                      startedAt,
+                    }),
+                  ],
+                })
+                .pipe(Effect.orDie);
+            }
+            return yield* orchestrator.dispatch(command);
+          }),
+      });
+      yield* sql`DELETE FROM orchestration_events`;
+
+      yield* threads.stopDelegatedTasks(stop);
+      const { subagents } = yield* threads.getThreadRecords(stopHistoryId, ["subagents"]);
+      expect(subagents.map((task) => [task.id, task.remoteChild?.stopCount])).toEqual([
+        ["finished", 1],
+        ["finishing", 1],
+      ]);
+    }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect.each(["active read", "dispatch"] as const)(
+  "interruptThread reports a named run that finishes before %s",
+  (phase) =>
+    Effect.gen(function* () {
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const threadId = ThreadId.make("thread:interrupt-race");
+      const projectId = ProjectId.make("project:interrupt-race");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create"),
+        threadId,
+        projectId,
+        title: "Interrupt race",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const { run, now } = yield* startRunningTurn(threadId);
+      const turn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns[0]!;
+      const finish = sink.write({
+        events: [
+          {
+            id: EventId.make("turn-completed"),
+            type: "provider-turn.updated",
+            threadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: { ...turn, status: "completed", completedAt: now },
+          },
+          runEvent("run-completed", "run.updated", {
+            ...run,
+            status: "completed",
+            completedAt: now,
+          }),
+        ],
+      });
+      const dispatch = orchestrator.dispatch;
+      const read = orchestrator.getThreadRecords;
+      const finishFirst =
+        phase === "active read"
+          ? vi
+              .spyOn(orchestrator, "getThreadRecords")
+              .mockImplementationOnce((...args) =>
+                read(...args).pipe(Effect.tap(() => finish.pipe(Effect.orDie))),
+              )
+          : vi
+              .spyOn(orchestrator, "dispatch")
+              .mockImplementation((command) =>
+                finish.pipe(Effect.orDie, Effect.andThen(dispatch(command))),
+              );
+      yield* Effect.addFinalizer(() => Effect.sync(() => finishFirst.mockRestore()));
+
+      const result = yield* threads.interruptThread({
+        projectId,
+        threadId,
+        commandId: CommandId.make("interrupt"),
+        runId: run.id,
+      });
+
+      expect(result).toMatchObject({
+        type: "already_terminal",
+        run: { id: run.id, status: "completed" },
+      });
+    }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a background wait does not read the provider threads of the thread's subagents", () => {
+  const providerSessionId = ProviderSessionId.make("session:coordinator");
+  return Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread:coordinator");
+    const providerThread = makeProviderThread(
+      threadId,
+      ProviderThreadId.make("provider-thread:coordinator"),
+      now,
+      { providerSessionId },
+    );
+    const childThreadId = ThreadId.make("thread:finished-child");
+    const childProviderThread = makeProviderThread(
+      childThreadId,
+      ProviderThreadId.make("provider-thread:finished-child"),
+      now,
+    );
+    yield* sink.write({
+      events: [
+        threadCreatedEvent(
+          "coordinator",
+          makeThread(threadId, now, { activeProviderThreadId: providerThread.id }),
+        ),
+        providerThreadUpdatedEvent("coordinator-provider-thread", providerThread),
+        threadCreatedEvent("child", makeThread(childThreadId, now)),
+        providerThreadUpdatedEvent("child-provider-thread", childProviderThread),
+        {
+          id: EventId.make("task"),
+          type: "subagent.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: NodeId.make("task"),
+            threadId,
+            runId: null,
+            parentNodeId: NodeId.make("parent-node"),
+            origin: "app_owned",
+            createdBy: "agent",
+            driver,
+            providerInstanceId: codexInstanceId,
+            providerThreadId: childProviderThread.id,
+            childThreadId,
+            nativeTaskRef: null,
+            prompt: "Do child work",
+            title: null,
+            model: null,
+            status: "completed",
+            result: "Done",
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+          },
+        },
+      ],
+    });
+    yield* sessions.open({
+      threadId,
+      providerSessionId,
+      modelSelection,
+      runtimePolicy: {
+        cwd: process.cwd(),
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      },
+    });
+
+    // Reading this provider thread fails.
+    yield* sql`UPDATE orchestration_v2_projection_provider_threads
+      SET payload_json = '{"obsolete":true}' WHERE provider_thread_id = ${childProviderThread.id}`;
+
+    const result = yield* threads.awaitBackgroundTasks({
+      threadId,
+      taskIds: ["build"],
+      awaited: true,
+    });
+    expect(result).toEqual({ matched: ["build"], unmatched: [] });
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      makeLayer({
+        adapters: [
+          {
+            ...makeStubAdapter(codexInstanceId),
+            openSession: () =>
+              Effect.map(
+                DateTime.now,
+                (now) =>
+                  ({
+                    instanceId: codexInstanceId,
+                    driver,
+                    providerSessionId,
+                    providerSession: makeProviderSession(providerSessionId, now),
+                    events: Stream.never,
+                    awaitBackgroundTasks: ({
+                      taskIds,
+                    }: {
+                      readonly taskIds: ReadonlyArray<string>;
+                    }) => Effect.succeed({ matched: taskIds }),
+                  }) as unknown as ProviderAdapter.ProviderAdapterSessionRuntime,
+              ),
+          },
+        ],
+      }),
+    ),
+  );
+});
 
 it.effect("forceStopThread refuses once a newer run has started without killing anything", () => {
   const projectId = ProjectId.make("project:thread-management:force-stop");
