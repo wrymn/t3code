@@ -33,8 +33,12 @@ main() {
   git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || fail "Upstream tag $tag not found"
   branches="origin/main $(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/fork/*')"
 
-  if [ "$(git log -1 --format=%s "$verified" 2>/dev/null)" = "Fork verified ${tag#v}" ] &&
-    [ -z "$(git rev-list -n 1 $branches --not "$verified")" ]; then
+  # Naming every merged commit makes a removed branch count as a change too.
+  message=$(
+    printf 'Fork verified %s\n\n' "${tag#v}"
+    for branch in $branches; do echo "$(git rev-parse "$branch") $branch"; done
+  )
+  if [ "$(git log -1 --format=%B "$verified" 2>/dev/null)" = "$message" ]; then
     echo "@verified ${tag#v} (unchanged)"
     exit 0
   fi
@@ -72,7 +76,7 @@ main() {
   vp run check </dev/null >>"$log" 2>&1 || check_failed "vp run check"
   vp run i18n:check >>"$log" 2>&1 || check_failed "vp run i18n:check"
 
-  commit=$(git commit-tree "$merged^{tree}" -p "$merged" -m "Fork verified ${tag#v}") ||
+  commit=$(git commit-tree "$merged^{tree}" -p "$merged" -m "$message") ||
     fail "Could not record the verified commit"
   # Rebuilt from the tag each time, so the published ref is replaced, not extended.
   git push --quiet --force --no-verify origin "$commit:refs/heads/fork-verified" >>"$log" 2>&1 ||
