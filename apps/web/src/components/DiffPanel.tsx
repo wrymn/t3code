@@ -21,7 +21,6 @@ import {
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
-  SquareArrowOutUpRightIcon,
   Rows3Icon,
   TextWrapIcon,
   ChevronRightIcon,
@@ -139,6 +138,7 @@ import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
+import { DiffOpenFileButton } from "./diffs/DiffOpenFileButton";
 import { RelativeTime } from "./RelativeTime";
 import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
 import {
@@ -236,30 +236,12 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
   onRetry: (path: string) => void;
   onOpenFile: (path: string) => void;
 }) {
-  const gt = useGT();
   return (
     <>
       <span data-diff-copy-path className="inline-flex">
         <DiffFilePathCopyButton filePath={filePath} workspaceRoot={workspaceRoot} />
       </span>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              size="icon-micro"
-              variant="ghost-muted"
-              aria-label={gt`Open ${{ filePath }} in a tab`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpenFile(filePath);
-              }}
-            />
-          }
-        >
-          <SquareArrowOutUpRightIcon className="size-3" />
-        </TooltipTrigger>
-        <TooltipPopup>{gt`Open file in a tab`}</TooltipPopup>
-      </Tooltip>
+      <DiffOpenFileButton filePath={filePath} onOpenFile={onOpenFile} />
       {hasStat && (error || truncated) ? (
         <DiffFileStatus error={error} retry={() => onRetry(filePath)} />
       ) : null}
