@@ -17,8 +17,8 @@ import {
   MacUpdater,
 } from "electron-updater";
 
-import * as ForkUpdater from "./ForkUpdater.ts";
 import { CLOSE_INHERITED_FDS_THEN_EXEC } from "./appImageRelaunch.ts";
+import * as ForkUpdater from "./ForkUpdater.ts";
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;
