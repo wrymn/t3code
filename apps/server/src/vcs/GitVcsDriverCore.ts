@@ -40,8 +40,6 @@ import {
   type GitCommandFailureReason,
   type VcsCreateWorktreeInput,
   type VcsRef,
-  type VcsStagingChange,
-  type VcsStagingFile,
 } from "@t3tools/contracts/git";
 import type {
   ReviewBranchCommitsInput,
@@ -71,6 +69,7 @@ import { indexLockIdentity, releaseIndexLock } from "./gitIndexLock.ts";
 import { indexRefreshCopyPath, removeIndexRefreshCopy } from "./gitIndexRefreshCopy.ts";
 import { branchNameFromHeadRef } from "./gitRefs.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
+import { makeGitStaging, stagingRevision, withStagedReviewContents } from "./GitStaging.ts";
 import { removeEmptyDirectory, type RemoveEmptyDirectoryError } from "./removeEmptyDirectory.ts";
 import { VcsAutomaticFetchInterval } from "./VcsAutomaticFetchInterval.ts";
 import { CHECKPOINT_REFS_PREFIX } from "./VcsDriver.ts";
@@ -173,7 +172,6 @@ const REVIEW_DIFF_PATCH_MAX_OUTPUT_BYTES = 120_000;
 const REVIEW_METADATA_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 // Temporary-index git add scales poorly (50k files took ~30 s); report incomplete totals above this cap.
 const REVIEW_UNTRACKED_MAX_FILES = 5_000;
-const STAGING_MAX_FILES = 5_000;
 const REVIEW_TRACKED_PREVIEW_CAPACITY = 16;
 const REVIEW_INDEX_COPY_CAPACITY = 8;
 // Linux statfs magic numbers for ext, XFS, Btrfs and tmpfs. The refresh guard needs
@@ -549,69 +547,6 @@ function parsePorcelainPath(record: string): string | null {
   if (fieldsBeforePath === undefined) return null;
   const filePath = record.split(" ").slice(fieldsBeforePath).join(" ");
   return filePath.length > 0 ? filePath : null;
-}
-
-const STAGING_CHANGE_BY_CODE: Record<string, VcsStagingChange> = {
-  A: "added",
-  M: "modified",
-  D: "deleted",
-  R: "renamed",
-  C: "copied",
-  T: "type-changed",
-};
-
-/** Splits `git status --porcelain=2 -z` records into index (X) and working-tree (Y) entries. */
-/** Caps each list on its own, so a flood of unstaged files cannot hide staged ones. */
-export function parseStagingStatus(records: ReadonlyArray<string>, maxFilesPerList: number) {
-  const staged: VcsStagingFile[] = [];
-  const unstaged: VcsStagingFile[] = [];
-  let truncated = false;
-  const push = (list: VcsStagingFile[], file: VcsStagingFile) => {
-    if (list.length >= maxFilesPerList) truncated = true;
-    else list.push(file);
-  };
-  for (let index = 0; index < records.length; index++) {
-    const record = records[index]!;
-    const filePath = record.startsWith("! ") ? null : parsePorcelainPath(record);
-    if (filePath === null) continue;
-    const originalPath = record.startsWith("2 ") ? (records[++index] ?? null) : null;
-    if (record.startsWith("? ")) {
-      push(unstaged, { path: filePath, previousPath: null, change: "untracked" });
-      continue;
-    }
-    if (record.startsWith("u ")) {
-      push(unstaged, { path: filePath, previousPath: null, change: "conflicted" });
-      continue;
-    }
-    const indexChange = STAGING_CHANGE_BY_CODE[record[2] ?? ""];
-    const worktreeChange = STAGING_CHANGE_BY_CODE[record[3] ?? ""];
-    const previousPathFor = (change: VcsStagingChange) =>
-      change === "renamed" || change === "copied" ? originalPath : null;
-    if (indexChange) {
-      push(staged, {
-        path: filePath,
-        previousPath: previousPathFor(indexChange),
-        change: indexChange,
-      });
-    }
-    if (worktreeChange) {
-      push(unstaged, {
-        path: filePath,
-        previousPath: previousPathFor(worktreeChange),
-        change: worktreeChange,
-      });
-    }
-  }
-  return { staged, unstaged, truncated };
-}
-
-function fnv1aHex(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 type RemoteRefsView = "all" | "mixed" | "remote";
@@ -5547,7 +5482,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
     const untrackedRoots: string[] = [];
-    let indexSignature = "";
 
     const statusRecords = statusStdout.split("\0");
     for (let index = 0; index < statusRecords.length; index++) {
@@ -5591,8 +5525,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }
       if (line.length > 0 && !line.startsWith("#")) {
         hasWorkingTreeChanges = true;
-        // Records carry index object ids and XY codes, so staging changes this signature.
-        indexSignature += `${line}\0`;
         const pathValue = parsePorcelainPath(line);
         if (pathValue) {
           changedFilesWithoutNumstat.add(pathValue);
@@ -5767,7 +5699,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         insertions,
         deletions,
       },
-      indexRevision: fnv1aHex(indexSignature),
+      indexRevision: stagingRevision(statusRecords),
       ...(branchChanges ? { branchChanges } : {}),
       hasUpstream: upstreamRef !== null,
       aheadCount,
@@ -6187,16 +6119,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }
   });
 
-  const writeIndexTree = Effect.fn("GitVcsDriver.writeIndexTree")(function* (
-    cwd: string,
-    env?: NodeJS.ProcessEnv,
-  ) {
-    const result = yield* executeGit("GitVcsDriver.writeIndexTree", cwd, ["write-tree"], {
-      env,
-      fallbackErrorDetail: "Resolve merge conflicts in the staged files before committing.",
-    });
-    return result.stdout.trim();
-  });
+  const staging = makeGitStaging({ executeGit, readWorktreeRoot, parsePorcelainPath });
 
   // Git commits the full index, including staged submodule updates and paths outside cwd.
   const commitDiff = [
@@ -6210,7 +6133,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const diffCached = [...commitDiff, "--cached"];
 
   const prepareCommitContext: GitVcsDriver.GitVcsDriver["Service"]["prepareCommitContext"] =
-    Effect.fn("prepareCommitContext")(function* (cwd, selection, options) {
+    Effect.fn("prepareCommitContext")(function* (cwd, filePaths, options) {
       return yield* Effect.scoped(
         Effect.gen(function* () {
           const readGitPaths = (names: ReadonlyArray<string>) =>
@@ -6274,8 +6197,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               { env },
             );
           }
-          const indexTree = selection === "staged" ? yield* writeIndexTree(cwd, env) : undefined;
-          if (selection !== "staged") yield* stageCommitChanges(cwd, selection, env);
+          const indexTree =
+            filePaths === "staged" ? yield* staging.writeIndexTree(cwd, env) : undefined;
+          if (filePaths !== "staged") yield* stageCommitChanges(cwd, filePaths, env);
 
           const stagedSummary = yield* runGitStdoutWithOptions(
             "GitVcsDriver.prepareCommitContext.stagedSummary",
@@ -6555,20 +6479,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               ? yield* stageCommitChanges(cwd, options.stage.filePaths)
               : undefined;
           if (snapshot) yield* snapshot.recordStaged;
-          if (
-            options?.expectedIndexTree !== undefined &&
-            (yield* writeIndexTree(cwd)) !== options.expectedIndexTree
-          ) {
-            return yield* new GitCommandError({
-              ...gitCommandContext({
-                operation: "GitVcsDriver.commit.indexChanged",
-                cwd,
-                args: ["commit"],
-              }),
-              detail:
-                "Staged changes changed while the commit message was generated. Commit again.",
-            });
-          }
+          yield* staging.requireIndexTree(cwd, options?.expectedIndexTree);
           const hasStagedChanges = selection
             ? yield* runGit(
                 "GitVcsDriver.commit.stagedChanges",
@@ -10039,11 +9950,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       input.changeType === "new"
         ? Effect.succeed("")
         : Effect.gen(function* () {
-            // An empty revision reads the index, as `git show :path` does.
-            if (input.sourceKind === "staged" || input.sourceKind === "unstaged") {
-              const revision = input.sourceKind === "staged" ? "HEAD" : "";
-              return yield* readReviewFileAtRevision(input, revision, input.oldPath);
-            }
             const oldRevision =
               input.sourceKind === "working-tree"
                 ? (input.baseRef ?? "HEAD")
@@ -10055,9 +9961,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       input.changeType === "deleted"
         ? Effect.succeed("")
         : Effect.gen(function* () {
-            if (input.sourceKind === "staged") {
-              return yield* readReviewFileAtRevision(input, "", input.newPath);
-            }
             const repositoryRoot = yield* runGitStdout(
               "GitVcsDriver.getReviewDiffFileContents.repositoryRoot",
               input.cwd,
@@ -10075,94 +9978,6 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       concurrency: 2,
     });
     return { oldContents, newContents };
-  });
-
-  const getStagingStatus: GitVcsDriver.GitVcsDriver["Service"]["getStagingStatus"] = Effect.fn(
-    "getStagingStatus",
-  )(function* (cwd) {
-    const result = yield* executeGit(
-      "GitVcsDriver.getStagingStatus",
-      cwd,
-      ["status", "--porcelain=2", "-z", "--untracked-files=all"],
-      { maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES },
-    );
-    const records = result.stdout.split("\0");
-    // A cut-off final record is incomplete.
-    if (result.stdoutTruncated) records.pop();
-    const status = parseStagingStatus(records, STAGING_MAX_FILES);
-    return { ...status, truncated: status.truncated || result.stdoutTruncated };
-  });
-
-  // Status paths are repository-relative while cwd can be a subdirectory, and a literal
-  // pathspec keeps names with glob characters from matching other files.
-  const stagingPathspecArgs = (paths: ReadonlyArray<string>) => ({
-    args: ["--pathspec-from-file=-", "--pathspec-file-nul"],
-    stdin: paths.map((filePath) => `:(top,literal)${filePath}`).join("\0"),
-  });
-
-  const stagePaths: GitVcsDriver.GitVcsDriver["Service"]["stagePaths"] = Effect.fn("stagePaths")(
-    function* (input) {
-      const pathspec = stagingPathspecArgs(input.paths);
-      yield* executeGit("GitVcsDriver.stagePaths", input.cwd, ["add", "-A", ...pathspec.args], {
-        stdin: pathspec.stdin,
-      });
-    },
-  );
-
-  const unstagePaths: GitVcsDriver.GitVcsDriver["Service"]["unstagePaths"] = Effect.fn(
-    "unstagePaths",
-  )(function* (input) {
-    const pathspec = stagingPathspecArgs(input.paths);
-    const head = yield* executeGit(
-      "GitVcsDriver.unstagePaths.head",
-      input.cwd,
-      ["rev-parse", "--verify", "--quiet", "HEAD"],
-      { allowNonZeroExit: true },
-    );
-    // Without a commit there is nothing to restore from; --cached keeps the working tree, and
-    // --force allows files edited again after staging.
-    const args =
-      head.exitCode === 0
-        ? ["restore", "--staged", ...pathspec.args]
-        : ["rm", "--cached", "-r", "--force", "--quiet", ...pathspec.args];
-    yield* executeGit("GitVcsDriver.unstagePaths", input.cwd, args, { stdin: pathspec.stdin });
-  });
-
-  const discardPaths: GitVcsDriver.GitVcsDriver["Service"]["discardPaths"] = Effect.fn(
-    "discardPaths",
-  )(function* (input) {
-    // restore fails on a path git does not track, so untracked files go to clean instead.
-    const listed = yield* executeGit(
-      "GitVcsDriver.discardPaths.untracked",
-      input.cwd,
-      ["ls-files", "-z", "--full-name", "--others", "--exclude-standard", "--", ":/"],
-      { maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES },
-    );
-    const untrackedInRepo = new Set(listed.stdout.split("\0"));
-    const untracked = input.paths.filter((path) => untrackedInRepo.has(path));
-    const tracked = input.paths.filter((path) => !untrackedInRepo.has(path));
-    if (tracked.length > 0) {
-      const pathspec = stagingPathspecArgs(tracked);
-      yield* executeGit(
-        "GitVcsDriver.discardPaths.restore",
-        input.cwd,
-        ["restore", "--worktree", ...pathspec.args],
-        { stdin: pathspec.stdin },
-      );
-    }
-    // clean never leaves its cwd, so it runs from the root. It has no --pathspec-from-file;
-    // chunks keep each command line under Windows' limit.
-    const root = untracked.length > 0 ? ((yield* readWorktreeRoot(input.cwd)) ?? input.cwd) : "";
-    for (let start = 0; start < untracked.length; start += 100) {
-      const chunk = untracked.slice(start, start + 100);
-      yield* executeGit("GitVcsDriver.discardPaths.clean", root, [
-        "clean",
-        "--force",
-        "--quiet",
-        "--",
-        ...chunk.map((path) => `:(top,literal)${path}`),
-      ]);
-    }
   });
 
   const readConfigValue: GitVcsDriver.GitVcsDriver["Service"]["readConfigValue"] = (cwd, key) =>
@@ -12851,11 +12666,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         Effect.provideService(ReviewDiffGitWork, true),
       );
     }),
-    getReviewDiffFileContents,
-    getStagingStatus,
-    stagePaths,
-    unstagePaths,
-    discardPaths,
+    getReviewDiffFileContents: withStagedReviewContents(getReviewDiffFileContents, {
+      readWorktreeRoot,
+      readReviewFileAtRevision,
+      readWorkingTreeReviewFile,
+    }),
+    ...staging.operations,
     readConfigValue,
     readBranchBase,
     resolveBranchName,

@@ -307,6 +307,7 @@ import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
+import { makeStagingRpcHandlers } from "./vcs/stagingRpc.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
@@ -3696,12 +3697,6 @@ const layerWsRpc = (
           return { disabled: true } as const;
         });
         const refreshStatusForCwd = (cwd: string) => refreshGitStatus(vcsStatusBroadcaster, cwd);
-        // A full refresh can fetch and auto-pull, which index-only changes never need.
-        const refreshLocalGitStatus = (cwd: string) =>
-          vcsStatusBroadcaster
-            .refreshLocalStatus(cwd)
-            .pipe(Effect.ignoreCause({ log: true }), Effect.asVoid);
-
         const getOrchestrationV2ArchivedShellSnapshot = Effect.fn(
           "ws.orchestrationV2.getArchivedShellSnapshot",
         )(
@@ -5101,13 +5096,7 @@ const layerWsRpc = (
               .initRepository(input)
               .pipe(Effect.tap(() => refreshStatusForCwd(input.cwd))),
           [WS_METHODS.reviewGetBranchCommits]: (input) => review.getBranchCommits(input),
-          [WS_METHODS.vcsGetStagingStatus]: (input) => gitWorkflow.getStagingStatus(input),
-          [WS_METHODS.vcsStagePaths]: (input) =>
-            gitWorkflow.stagePaths(input).pipe(Effect.ensuring(refreshLocalGitStatus(input.cwd))),
-          [WS_METHODS.vcsUnstagePaths]: (input) =>
-            gitWorkflow.unstagePaths(input).pipe(Effect.ensuring(refreshLocalGitStatus(input.cwd))),
-          [WS_METHODS.vcsDiscardPaths]: (input) =>
-            gitWorkflow.discardPaths(input).pipe(Effect.ensuring(refreshLocalGitStatus(input.cwd))),
+          ...makeStagingRpcHandlers(gitWorkflow, vcsStatusBroadcaster),
           [WS_METHODS.reviewGetDiffFileContents]: (input) => review.getDiffFileContents(input),
           [WS_METHODS.previewOpen]: (input) => previewManager.open(input),
           [WS_METHODS.previewResize]: (input) => previewManager.resize(input),

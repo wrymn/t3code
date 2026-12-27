@@ -71,7 +71,6 @@ import {
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
-  GitCommitVerticalIcon,
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
@@ -89,7 +88,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { recallCheckoutIsRepo } from "./ChatView.logic";
+import { stagingPaletteItems } from "./staging/stagingPaletteItems";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1806,31 +1805,7 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const activeThreadProject = activeThread
-    ? projectByKey.get(`${activeThread.environmentId}:${activeThread.projectId}`)
-    : undefined;
-  if (
-    activeThread !== null &&
-    activeThreadProject !== undefined &&
-    // Same answer the panel's tab menu uses; unknown counts as a repository.
-    recallCheckoutIsRepo(
-      activeThread.environmentId,
-      activeThread.worktreePath ?? activeThreadProject.workspaceRoot,
-    ) !== false
-  ) {
-    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
-    actionItems.push({
-      kind: "action",
-      value: "action:open-staging",
-      searchTerms: ["staging", "stage", "unstage", "commit", "git", "index"],
-      title: gt`Open staging`,
-      icon: <GitCommitVerticalIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "staging.toggle",
-      run: async () => {
-        useRightPanelStore.getState().open(threadRef, "staging");
-      },
-    });
-  }
+  actionItems.push(...stagingPaletteItems(gt, activeThread, projectByKey));
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
