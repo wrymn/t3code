@@ -1,13 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises the real git repository and swap script the fork updater runs.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises the real git repository and swap script the fork updater runs.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
-vi.mock("electron", () => ({ app: { isPackaged: false } }));
-vi.mock("electron-updater", () => ({ autoUpdater: {} }));
-import { SWAP_APP_SCRIPT, hasUnbuiltForkChanges } from "./ForkUpdater.ts";
+import { SWAP_APP_SCRIPT, hasUnbuiltForkChanges, readVerifiedVersion } from "./forkCheckout.ts";
 
 function makeRepo(): { readonly dir: string; readonly commit: (branch: string) => string } {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-updater-"));
@@ -50,6 +48,32 @@ it("reports fork branch commits that the running build does not contain", async 
     await expect(hasUnbuiltForkChanges(repo.dir, "0123456789ab")).resolves.toBe(false);
   } finally {
     NodeFS.rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+it("reads the version the last verification published", async () => {
+  const origin = makeRepo();
+  const checkout = makeRepo();
+  const git = (dir: string, ...args: ReadonlyArray<string>) =>
+    NodeChildProcess.execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  const publish = (subject: string) => {
+    const tree = git(origin.dir, "rev-parse", "main^{tree}");
+    const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    const commit = git(origin.dir, ...identity, "commit-tree", tree, "-m", subject);
+    git(origin.dir, "update-ref", "refs/heads/fork-verified", commit);
+  };
+  try {
+    git(checkout.dir, "remote", "add", "origin", origin.dir);
+    await expect(readVerifiedVersion(checkout.dir)).rejects.toThrow();
+    publish("Fork verified 0.1.19-nightly.20261227.6872");
+    await expect(readVerifiedVersion(checkout.dir)).resolves.toBe("0.1.19-nightly.20261227.6872");
+    publish("Fork verified 0.1.19-nightly.20261228.6900");
+    await expect(readVerifiedVersion(checkout.dir)).resolves.toBe("0.1.19-nightly.20261228.6900");
+    publish("something else");
+    await expect(readVerifiedVersion(checkout.dir)).rejects.toThrow("Unexpected fork-verified");
+  } finally {
+    NodeFS.rmSync(origin.dir, { recursive: true, force: true });
+    NodeFS.rmSync(checkout.dir, { recursive: true, force: true });
   }
 });
 
