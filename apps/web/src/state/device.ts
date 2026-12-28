@@ -4,25 +4,22 @@ import {
   type DeviceHubAccess,
   resolveDeviceHubAccess,
 } from "@t3tools/client-runtime/state/deviceHubAccess";
-import {
-  createEnvironmentRpcQueryAtomFamily,
-  runAtomCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import {
-  type DeviceDetail,
-  type DeviceServiceState,
-  type EnvironmentId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DeviceDetail, DeviceServiceState } from "@t3tools/contracts/device";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import { useMessages } from "gt-react";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSession } from "./session";
-import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
+import type * as Cause from "effect/Cause";
+import { useEnvironmentQuery } from "./query";
 
 export const deviceEnvironment = createDeviceEnvironmentAtoms(connectionAtomRuntime);
 
@@ -37,6 +34,12 @@ const EMPTY_DEVICE_STATE: DeviceServiceState = {
   hubBasePath: "/api/device-hub",
   revision: 0,
 };
+
+export function readLoadedDeviceState(environmentId: EnvironmentId): DeviceServiceState | null {
+  const atom = deviceEnvironment.state({ environmentId, input: {} });
+  if (!appAtomRegistry.getNodes().has(atom)) return null;
+  return AsyncResult.getOrElse(appAtomRegistry.get(atom), () => null);
+}
 
 export function useDeviceState(environmentId: EnvironmentId | null): {
   readonly state: DeviceServiceState;
@@ -114,7 +117,7 @@ export interface DeviceDetailKey {
 export interface DeviceDetailView {
   /** Settings the host last confirmed, by a read or by an action's answer. */
   readonly detail: DeviceDetail | null;
-  readonly error: string | null;
+  readonly error: Cause.Cause<unknown> | null;
 }
 
 export const deviceDetailAtom = Atom.family((key: DeviceDetailKey) =>
@@ -130,23 +133,21 @@ export const deviceDetailAtom = Atom.family((key: DeviceDetailKey) =>
  */
 export const deviceDetailReadAtom = Atom.family((key: DeviceDetailKey) =>
   Atom.make((get) =>
-    Effect.promise(() =>
-      runAtomCommand(
-        get.registry,
-        deviceEnvironment.detail,
-        { environmentId: key.environmentId, input: { hostId: key.hostId, deviceId: key.deviceId } },
-        { reportFailure: false },
+    deviceEnvironment.detail
+      .run(get.registry, {
+        environmentId: key.environmentId,
+        input: { hostId: key.hostId, deviceId: key.deviceId },
+      })
+      .pipe(
+        Effect.matchCause({
+          onSuccess: (detail) => get.set(deviceDetailAtom(key), { detail, error: null }),
+          onFailure: (cause) =>
+            get.set(deviceDetailAtom(key), {
+              detail: null,
+              error: cause,
+            }),
+        }),
       ),
-    ).pipe(
-      Effect.map((result) =>
-        get.set(
-          deviceDetailAtom(key),
-          result._tag === "Success"
-            ? { detail: result.value, error: null }
-            : { detail: null, error: formatEnvironmentQueryError(result.cause) },
-        ),
-      ),
-    ),
   ).pipe(Atom.withLabel(`device-detail-read:${key.hostId}:${key.deviceId}`)),
 );
 
@@ -156,14 +157,7 @@ export const deviceDetailReadAtom = Atom.family((key: DeviceDetailKey) =>
  */
 export const deviceHostProbeAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) =>
-    Effect.promise(() =>
-      runAtomCommand(
-        get.registry,
-        deviceEnvironment.list,
-        { environmentId, input: {} },
-        { reportFailure: false },
-      ),
-    ).pipe(Effect.asVoid),
+    deviceEnvironment.list.run(get.registry, { environmentId, input: {} }).pipe(Effect.ignore),
   ).pipe(Atom.withLabel(`device-host-probe:${environmentId}`)),
 );
 

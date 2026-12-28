@@ -12,9 +12,10 @@ import * as Path from "effect/Path";
 
 import { APP_DIR, T3_HOME } from "../e2e.config.ts";
 import { ScenarioError } from "./shell.ts";
-import { prepareHome, start } from "./start-app.ts";
+import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
 
-export const SECOND_HOME = `${T3_HOME}-second-environment`;
+/** Inside the first home, so its Git repositories go when the app stops. */
+export const SECOND_HOME = `${T3_HOME}/second-environment`;
 
 /** A second server on its own T3 home, running until interrupted. `--dev-url` admits the web
  * origin through CORS and registers the replay agent; `paired` gets the Add environment input. */
@@ -47,6 +48,7 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
       PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
       HOME: hostEnvironment.HOME,
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
+      ...SCENARIO_MACHINE_ENV,
     },
     onLine: (line) => {
       const value = /^Token:\s*(\S+)/.exec(line)?.[1];
