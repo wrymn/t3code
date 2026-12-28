@@ -1091,6 +1091,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("caffeinate sleep prevent stay awake power laptop lid inhibit")],
   },
   {
+    id: "close-agent-apps",
+    title: msg("Close apps agents opened"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("macos app unity editor quit kill settle keep open")],
+  },
+  {
     id: "background-activity",
     title: msg("Background activity"),
     to: "/settings/maintenance",

@@ -16,6 +16,7 @@ import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -544,7 +545,7 @@ function fakeClaudeCli(script: string): string {
   return cli;
 }
 
-const openFakeCli = (cli: string) =>
+const openFakeCli = (cli: string, input: Partial<ClaudeAgentSdkQueryOpenInput> = {}) =>
   Effect.gen(function* () {
     const runner = yield* ClaudeAgentSdkQueryRunner;
     return yield* runner.open({
@@ -557,6 +558,7 @@ const openFakeCli = (cli: string) =>
         permissionMode: "default",
         pathToClaudeCodeExecutable: cli,
       },
+      ...input,
     });
   });
 
@@ -807,6 +809,96 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
     }),
+  );
+
+  // `unity open` runs the Editor under a Bash call's shell, which is still in the CLI's tree when
+  // the session closes. The double is a throwaway bundle that runs Node and writes no log itself.
+  const appCases = [
+    { closeAgentApps: true, group: "own" },
+    { closeAgentApps: false, group: "own" },
+    { closeAgentApps: false, group: "shell" },
+  ];
+  it.effect.each(HostProcess.Platform.defaultValue() === "darwin" ? appCases : [])(
+    "closes a Mac app a job opened only while the setting allows it (%o)",
+    ({ closeAgentApps, group }) =>
+      Effect.gen(function* () {
+        const app = "Unity.app/Contents/MacOS/Unity";
+        const launch = `"$1/${app}" -e "console.log(1);setInterval(()=>{},1e6)" > "$1/alive" 2>> "$1/My Game/Logs/Editor.log" & echo $! > "$1/app.pid"; wait`;
+        const cli = fakeClaudeCli(
+          [
+            'dir=$(dirname "$0")',
+            `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '${group === "own" ? "set -m; " : ""}${launch}' sh "$dir" &`,
+            `perl -e 'setpgrp(0, 0); exec @ARGV' sleep 600 > "$dir/job" &`,
+            "cat > /dev/null",
+          ].join("\n"),
+        );
+        const dir = NodePath.dirname(cli);
+        const log = NodePath.join(dir, "My Game/Logs/Editor.log");
+        NodeFS.mkdirSync(NodePath.dirname(log), { recursive: true });
+        NodeFS.mkdirSync(NodePath.join(dir, "Unity.app/Contents/MacOS"), { recursive: true });
+        NodeFS.symlinkSync(process.execPath, NodePath.join(dir, app));
+        NodeFS.writeFileSync(log, "Refresh completed\n");
+        const pid = () => Number(NodeFS.readFileSync(NodePath.join(dir, "app.pid"), "utf8"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            try {
+              process.kill(pid(), "SIGKILL");
+            } catch {}
+            NodeFS.rmSync(dir, { recursive: true, force: true });
+          }),
+        );
+        const watch = (name: string) => {
+          NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, name)]);
+          const pipe = NodeFS.createReadStream(NodePath.join(dir, name));
+          return {
+            pipe,
+            closed: new Promise<void>((resolve) => pipe.once("close", () => resolve())),
+          };
+        };
+        const alive = watch("alive");
+        const job = watch("job");
+        const running = Promise.all([
+          new Promise((resolve) => alive.pipe.once("data", resolve)),
+          new Promise((resolve) => job.pipe.once("open", resolve)),
+        ]);
+        job.pipe.resume();
+
+        const finished = yield* Deferred.make<void>();
+        const session = yield* openFakeCli(cli, {
+          closing: () => ({ reason: "Thread settled.", threadTitle: Effect.succeed("Fix jump") }),
+        }).pipe(
+          Effect.provide(
+            realQueryRunner.pipe(
+              Layer.provide(ServerSettingsService.layerTest({ closeAgentApps })),
+              Layer.provide(
+                Logger.layer([
+                  Logger.make(({ message }) => {
+                    const [name] = Array.isArray(message) ? message : [message];
+                    if (/agent-app(s-kept|-closed)$/.test(String(name)))
+                      Deferred.doneUnsafe(finished, Effect.void);
+                  }),
+                ]),
+              ),
+            ),
+          ),
+        );
+        yield* Effect.promise(() => running);
+        yield* session.close;
+        yield* Effect.promise(() => job.closed);
+        yield* Deferred.await(finished);
+
+        const written = NodeFS.readFileSync(log, "utf8");
+        if (closeAgentApps) {
+          yield* Effect.promise(() => alive.closed);
+          assert.match(
+            written,
+            /^Refresh completed\n\n\[T3 Code\] \S+ T3 Code closed this Unity Editor \(pid \d+\)\. Reason: Thread settled\. Thread: "Fix jump" \(thread-fake-cli\)\.\n$/,
+          );
+        } else {
+          assert.isTrue(process.kill(pid(), 0));
+          assert.strictEqual(written, "Refresh completed\n");
+        }
+      }),
   );
 
   // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is

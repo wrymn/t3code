@@ -454,6 +454,20 @@ export interface ProviderSessionManagerV2LayerOptions {
   readonly maxIdlePinMs?: number;
 }
 
+function closingReasonFor(reason: ProviderSessionReleaseReason, detail: string | undefined) {
+  switch (reason) {
+    case "idle_timeout":
+      return "The agent's session was idle.";
+    case "server_shutdown":
+      return "T3 Code quit or restarted.";
+    // Its detail is a provider error, which can hold private text.
+    case "runtime_error":
+      return "The agent's session failed.";
+    case "manual_shutdown":
+      return detail ?? "The agent's session was closed.";
+  }
+}
+
 function releaseStatusFor(
   reason: ProviderSessionReleaseReason,
 ): OrchestrationV2ProviderSession["status"] {
@@ -2082,6 +2096,16 @@ export const layerWithOptions = (
               onNone: () => Effect.void,
               onSome: (entry) =>
                 Effect.gen(function* () {
+                  yield* (
+                    entry.runtime.noteClosing?.({
+                      reason: closingReasonFor(input.reason, input.detail),
+                      threadTitle: (threadId) =>
+                        projectionStore.getThread(threadId).pipe(
+                          Effect.map((thread) => thread.title),
+                          Effect.orElseSucceed(() => undefined),
+                        ),
+                    }) ?? Effect.void
+                  );
                   // First, so a session opened while this one closes gets a new process.
                   if (input.retireProcess === true) {
                     yield* entry.runtime.retireProcess ?? Effect.void;

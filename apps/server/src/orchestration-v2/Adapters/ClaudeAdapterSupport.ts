@@ -39,6 +39,7 @@ import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
+import type { AgentSessionClosing } from "../../process/agentApps.ts";
 import { isProcessAlive } from "../../serverRuntimeState.ts";
 import type * as PortScanner from "../../preview/PortScanner.ts";
 import type * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
@@ -188,6 +189,8 @@ export interface ClaudeAgentSdkQueryOpenInput {
   readonly providerSessionId: OrchestrationV2ProviderSession["id"];
   /** Reports the step the CLI is on before the turn can start, such as `mcp`; `undefined` ends it. */
   readonly onStartupPhase?: (phase: string | undefined) => Effect.Effect<void>;
+  /** Why T3 is closing the session, once it is. Read after the CLI has exited. */
+  readonly closing?: () => AgentSessionClosing | undefined;
 }
 
 export interface ClaudeAgentSdkQuerySession {

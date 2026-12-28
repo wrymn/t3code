@@ -114,6 +114,7 @@ import {
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
 import { AgentScope, createScopeStopper } from "@t3tools/shared/AgentScope";
+import * as AgentApps from "../../process/agentApps.ts";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
@@ -649,9 +650,9 @@ function parseClaudeProcessTable(table: string): ReadonlyArray<ClaudeProcessRow>
 }
 
 // A job leading its own group takes the processes it started since with it.
-function killClaudeDescendant(row: ClaudeProcessRow) {
+function killClaudeDescendant(row: ClaudeProcessRow, keptGroups: ReadonlySet<number>) {
   try {
-    if (row.pgid === row.pid) signalProcessGroup(row.pid, "SIGKILL");
+    if (row.pgid === row.pid && !keptGroups.has(row.pgid)) signalProcessGroup(row.pid, "SIGKILL");
     else process.kill(row.pid, "SIGKILL");
   } catch {}
 }
@@ -1895,7 +1896,10 @@ export const makeClaudeQueryRunner = (
     // started them. Each leads its own group in a user namespace mapping subordinate ids. A job left
     // in a shell's group fails this, as does a sandbox, which maps one id. RootlessKit's variable
     // marks what serves a daemon (dockerd) this CLI started, which is stopped with it.
-    const killUnlessContainerHelper = (rows: ReadonlyArray<ClaudeProcessRow>) => {
+    const killUnlessContainerHelper = (
+      rows: ReadonlyArray<ClaudeProcessRow>,
+      keptGroups: ReadonlySet<number>,
+    ) => {
       const readProc = (file: string) =>
         platform === "linux" && rows.length > 0
           ? fileSystem.readFileString(`/proc/${file}`).pipe(Effect.orElseSucceed(() => ""))
@@ -1912,14 +1916,85 @@ export const makeClaudeQueryRunner = (
                   map.trim().split("\n").length < 2 ||
                   environ.split("\0").some((entry) => entry.startsWith("ROOTLESSKIT_STATE_DIR="))
                 )
-                  killClaudeDescendant(row);
+                  killClaudeDescendant(row, keptGroups);
               },
             ),
           { concurrency: 16, discard: true },
         ),
       );
     };
-    const trackDescendants = (cliPid: number, marker: string) => {
+    const agentApps = platform === "darwin" ? yield* AgentApps.make(processRunner) : undefined;
+    const keepAgentApps =
+      settings === undefined
+        ? Effect.succeed(false)
+        : settings.getSettings.pipe(
+            Effect.map((current) => !current.closeAgentApps),
+            // Closing an app can lose the user's work, so unreadable settings keep it.
+            Effect.orElseSucceed(() => true),
+          );
+    const NO_PIDS: ReadonlySet<number> = new Set();
+    const stopLeftovers = Effect.fn("ClaudeAgentSdkQueryRunner.stopLeftovers")(function* (
+      {
+        tracked,
+        startedSince,
+      }: Record<"tracked" | "startedSince", ReadonlyArray<ClaudeProcessRow>>,
+      marker: string,
+      threadId: ThreadId,
+      closing: () => AgentApps.AgentSessionClosing,
+    ) {
+      if (agentApps === undefined) {
+        yield* killUnlessContainerHelper(tracked, NO_PIDS);
+        const marked = yield* withMarker(startedSince, marker);
+        return yield* killUnlessContainerHelper(marked, NO_PIDS);
+      }
+      if (yield* keepAgentApps) {
+        const rows = [...tracked, ...startedSince];
+        const { apps, executables } = yield* agentApps.find(rows);
+        const kept = AgentApps.selectKeptProcesses(rows, apps, executables);
+        const keptGroups = new Set(rows.flatMap((row) => (kept.has(row.pid) ? [row.pgid] : [])));
+        const kill = (leftovers: ReadonlyArray<ClaudeProcessRow>) =>
+          killUnlessContainerHelper(
+            leftovers.filter((row) => !kept.has(row.pid)),
+            keptGroups,
+          );
+        yield* kill(tracked);
+        yield* Effect.flatMap(withMarker(startedSince, marker), kill);
+        const trackedPids = new Set(tracked.map((row) => row.pid));
+        const left = apps.filter((app) => trackedPids.has(app.pid));
+        if (left.length > 0) {
+          yield* Effect.logInfo("orchestration-v2.agent-apps-kept", {
+            threadId,
+            reason: closing().reason,
+            apps: left.map(({ pid, executable }) => ({ pid, executable })),
+          });
+        }
+        return;
+      }
+      const close = Effect.fnUntraced(function* (leftovers: ReadonlyArray<ClaudeProcessRow>) {
+        const { apps } = yield* agentApps.find(leftovers);
+        yield* killUnlessContainerHelper(leftovers, NO_PIDS);
+        return apps;
+      });
+      const closed = [
+        ...(yield* close(tracked)),
+        ...(yield* Effect.flatMap(withMarker(startedSince, marker), close)),
+      ];
+      if (closed.length === 0) return;
+      // Freeing a large app's memory delays its exit. Spawning `ps` spaces the reads.
+      yield* psProcessTable.pipe(
+        Effect.repeat({
+          times: 100,
+          while: (table) => table.some((row) => closed.some((app) => app.pid === row.pid)),
+        }),
+      );
+      yield* agentApps.reportClosed(closed, threadId, closing());
+    });
+    const trackDescendants = (
+      cliPid: number,
+      marker: string,
+      threadId: ThreadId,
+      closing: () => AgentApps.AgentSessionClosing,
+    ) => {
       const tracker = descendantPoll.track(cliPid);
       const work = () => {
         tracker.work();
@@ -1929,10 +2004,7 @@ export const makeClaudeQueryRunner = (
       // A detached job (`nohup … &`) can leave the tree before a poll sees it and sit in its dead
       // shell's group, so what started since the CLI is also checked for the CLI's marker.
       const stop = tracker.leftovers.pipe(
-        Effect.flatMap(({ tracked, startedSince }) =>
-          killUnlessContainerHelper(tracked).pipe(Effect.andThen(withMarker(startedSince, marker))),
-        ),
-        Effect.flatMap(killUnlessContainerHelper),
+        Effect.flatMap((leftovers) => stopLeftovers(leftovers, marker, threadId, closing)),
       );
       return {
         refresh: tracker.refresh,
@@ -2065,6 +2137,15 @@ export const makeClaudeQueryRunner = (
         if (answered) return;
         stderrTail = (stderrTail + text).slice(-CLAUDE_STDERR_TAIL_LENGTH);
       };
+      const describeClosing = (): AgentApps.AgentSessionClosing =>
+        input.closing?.() ?? {
+          reason: stopped
+            ? "The agent's turn was stopped."
+            : closed
+              ? "T3 Code replaced the agent's process."
+              : "The agent's process ended.",
+          threadTitle: Effect.undefined,
+        };
       let descendants: ReturnType<typeof trackDescendants> | undefined;
       const cliId = NodeCrypto.randomUUID();
       const spawnProcess =
@@ -2099,7 +2180,12 @@ export const makeClaudeQueryRunner = (
                   input.untracked ? undefined : input.threadId,
                 );
                 if (unregister) child.once("exit", unregister);
-                const tracker = trackDescendants(pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
+                const tracker = trackDescendants(
+                  pid,
+                  `${CLAUDE_CLI_MARKER_ENV}=${cliId}`,
+                  input.threadId,
+                  describeClosing,
+                );
                 descendants = tracker;
               };
               if (child.pid !== undefined) track(child.pid);
@@ -2166,6 +2252,8 @@ export const makeClaudeQueryRunner = (
                 const tracker = (descendants ??= trackDescendants(
                   cli,
                   `${CLAUDE_CLI_MARKER_ENV}=${cliId}`,
+                  input.threadId,
+                  describeClosing,
                 ));
                 tracker.commands.add(pid);
                 return () => tracker.commands.delete(pid);
@@ -7666,6 +7754,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const interruptedTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
         const steeredTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
         const queryContext = yield* Ref.make<ClaudeLiveQueryContext | null>(null);
+        let sessionClosing: AgentApps.AgentSessionClosing | undefined;
         // Wake buffers replay result frames, so ledger growth is measured once on arrival.
         const resultLedgerUsage = new WeakMap<SDKMessage, ClaudeLedgerUsage>();
         const resultsReportingNewContextWindow = new WeakSet<SDKMessage>();
@@ -17375,6 +17464,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     }),
                   ...(turnInput.resume ? { resume: true } : {}),
                   onStartupPhase: (phase) => reportStartupPhase(phase ?? openPhase),
+                  closing: () => sessionClosing,
                 })
                 .pipe(
                   Effect.map((querySession) => ({ program, querySession })),
@@ -18906,6 +18996,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               threadId,
               providerSessionId: input.providerSessionId,
               untracked: true,
+              closing: () => sessionClosing,
               options: {
                 ...shared,
                 settings: {
@@ -19283,6 +19374,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
 
         const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+          noteClosing: (closing) =>
+            Effect.sync(() => {
+              sessionClosing = {
+                reason: closing.reason,
+                threadTitle: closing.threadTitle(input.threadId),
+              };
+            }),
           instanceId: adapterOptions.instanceId,
           driver: CLAUDE_PROVIDER,
           providerSessionId: input.providerSessionId,

@@ -974,6 +974,11 @@ export interface ProviderAdapterSessionRuntime {
    * so that this one ends with it and serves no later session.
    */
   readonly retireProcess?: Effect.Effect<void>;
+  /** Called before T3 closes the session, with a reason to show for what the close stops. */
+  readonly noteClosing?: (closing: {
+    readonly reason: string;
+    readonly threadTitle: (threadId: ThreadId) => Effect.Effect<string | undefined>;
+  }) => Effect.Effect<void>;
   /** A steering interrupt can leave session-owned work that an explicit Stop must end. */
   readonly closeSessionOnStop?: true;
   readonly getModelContextWindow?: (

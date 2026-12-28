@@ -636,6 +636,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
+    ...(settings.closeAgentApps !== DEFAULT_UNIFIED_SETTINGS.closeAgentApps
+      ? [gt`Close apps agents opened`]
+      : []),
     ...(settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode
       ? [gt`New thread mode`]
       : []),
@@ -772,6 +775,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
+      closeAgentApps: DEFAULT_UNIFIED_SETTINGS.closeAgentApps,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
       providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
@@ -2757,6 +2761,30 @@ export function MaintenanceSettingsPanel() {
                 updateSettings({ keepAwakeWhileAgentsWork: Boolean(checked) })
               }
               aria-label={gt`Keep awake while agents work`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["closeAgentApps"]}
+          {...setting("close-agent-apps")}
+          description={gt`On a Mac, close apps a Claude agent opened, such as the Unity Editor, when its thread settles or its session ends. Unsaved changes in them are lost. Other agents always leave apps open.`}
+          resetAction={
+            settings.closeAgentApps !== DEFAULT_UNIFIED_SETTINGS.closeAgentApps ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset close apps agents opened to default`}
+                onClick={() =>
+                  updateSettings({ closeAgentApps: DEFAULT_UNIFIED_SETTINGS.closeAgentApps })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ScopedSwitch
+              settingKeys={["closeAgentApps"]}
+              checked={settings.closeAgentApps}
+              onCheckedChange={(checked) => updateSettings({ closeAgentApps: Boolean(checked) })}
+              aria-label={gt`Close apps agents opened`}
             />
           }
         />
