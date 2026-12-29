@@ -51,10 +51,12 @@ main() {
   [ "$(git symbolic-ref --short -q HEAD)" = "$release_branch" ] ||
     fail "$fork_dir must have $release_branch checked out"
 
+  previous=$(git rev-parse HEAD) || fail "Could not read the current commit of $fork_dir"
   mkdir -p release
   lock="$fork_dir/release/fork-update.lock"
   mkdir "$lock" 2>/dev/null || fail "Another fork update is running (remove $lock if not)"
-  trap 'rm -rf "$lock"' EXIT INT TERM
+  trap finish EXIT
+  trap 'exit 1' INT TERM
   log="$fork_dir/release/fork-update.log"
   : >"$log"
 
@@ -132,6 +134,13 @@ main() {
 
   echo "@progress 100"
   echo "@app $app"
+}
+
+# The reset to the tag removes this script until "main" is merged. An update that stops in
+# between puts the previous build back, or every later one would find no script to run.
+finish() {
+  [ -e scripts/fork-update.sh ] || git reset --hard --quiet "$previous"
+  rm -rf "$lock"
 }
 
 fail() {
