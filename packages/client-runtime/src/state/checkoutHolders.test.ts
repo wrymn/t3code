@@ -2,7 +2,13 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchem
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
-import { checkoutHolderOf, pickFreeCheckout, resolveCheckoutHolders } from "./checkoutHolders.ts";
+import {
+  checkoutHolderOf,
+  pickFreeCheckout,
+  resolveCheckoutHolders,
+  selectMachineCheckout,
+} from "./checkoutHolders.ts";
+import type { EnvironmentProject } from "./models.ts";
 
 const NOW = "2026-06-10T12:00:00.000Z";
 const mac = EnvironmentId.make("mac");
@@ -135,5 +141,46 @@ describe("pickFreeCheckout", () => {
     const candidates = [one, two, miniCheckout];
     expect(pickFreeCheckout({ requested: one, candidates, holders })).toBe(two);
     expect(pickFreeCheckout({ requested: miniCheckout, candidates, holders })).toBe(miniCheckout);
+  });
+});
+
+describe("selectMachineCheckout", () => {
+  const project = (
+    environmentId: EnvironmentId,
+    rootPath: string,
+    folder: string,
+  ): EnvironmentProject => ({
+    environmentId,
+    id: ProjectId.make(`${rootPath}${folder}`),
+    title: `${rootPath}${folder}`,
+    workspaceRoot: `${rootPath}${folder}`,
+    repositoryIdentity: {
+      canonicalKey: "github.com/acme/demo",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/acme/demo.git",
+      },
+      rootPath,
+    },
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  const macRoot = project(mac, "/work/demo", "");
+  const app = project(mini, "/srv/demo", "/apps/web");
+  const root = project(mini, "/srv/demo", "");
+  const secondRoot = project(mini, "/srv/demo-2", "");
+
+  it("moves an unsent chat to the least busy checkout of its own folder", () => {
+    const holders = resolveCheckoutHolders([thread("a", root)], NOW);
+    const pick = (checkouts: EnvironmentProject[], sameFolder = true) =>
+      selectMachineCheckout(macRoot, checkouts, holders, { sameFolder });
+    expect(pick([app, root, secondRoot])).toBe(secondRoot);
+    // A free checkout of another folder does not take the chat out of its own.
+    expect(pick([app, root])).toBe(root);
+    expect(pick([app])).toBe(app);
+    expect(pick([app, root], false)).toBe(app);
   });
 });

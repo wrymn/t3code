@@ -2,7 +2,8 @@ import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
 
-import type { EnvironmentThreadShell } from "./models.ts";
+import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
+import { findSameRepositoryFolderProject } from "./projectGrouping.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { effectiveSnoozed, type ThreadSnoozeShell } from "./threadSettled.ts";
 
@@ -124,4 +125,24 @@ export function pickFreeCheckout<TCheckout extends CheckoutRef>(input: {
     }
   }
   return best;
+}
+
+/**
+ * The checkout one machine offers out of `checkouts`: the least busy, the first on a tie. With
+ * `sameFolder`, for an unsent chat that may move there, checkouts at `project`'s folder of the
+ * repository come before the others.
+ */
+export function selectMachineCheckout<TProject extends EnvironmentProject>(
+  project: EnvironmentProject,
+  checkouts: ReadonlyArray<TProject>,
+  holders: ReadonlyMap<string, CheckoutHolder>,
+  options: { readonly sameFolder: boolean },
+): TProject | undefined {
+  const leastBusyFirst = [...checkouts].sort(
+    (a, b) => checkoutBusyness(holders, a) - checkoutBusyness(holders, b),
+  );
+  return (
+    (options.sameFolder ? findSameRepositoryFolderProject(project, leastBusyFirst) : undefined) ??
+    leastBusyFirst[0]
+  );
 }

@@ -7,6 +7,7 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
   checkoutHolderOf,
   compareCheckoutLabels,
+  selectMachineCheckout,
 } from "@t3tools/client-runtime/state/checkout-holders";
 import type { CheckoutOption, EnvironmentOption } from "../components/BranchToolbar.logic";
 import {
@@ -20,6 +21,8 @@ import { useClientSettings } from "./useSettings";
 export function useLogicalProjectEnvironments(
   activeProject: EnvironmentProject | null,
   scratchDraft: boolean,
+  /** An unsent chat can move machine, so each machine offers the chat's own folder of the repository. */
+  unsentChat = false,
 ): readonly EnvironmentOption[] {
   const { environments } = useEnvironments();
   const allProjects = useProjects();
@@ -67,23 +70,29 @@ export function useLogicalProjectEnvironments(
     }
   } else {
     const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
-    const checkoutsByEnvironment = new Map<EnvironmentId, CheckoutOption[]>();
+    const projectsByEnvironment = new Map<EnvironmentId, EnvironmentProject[]>();
     for (const p of allProjects) {
       const isActive = p.environmentId === activeProject.environmentId && p.id === activeProject.id;
       if (p.archivedAt != null && !isActive) continue;
       if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) continue;
-      const checkouts = checkoutsByEnvironment.get(p.environmentId) ?? [];
-      checkouts.push({ projectId: p.id, label: p.title, holder: checkoutHolderOf(holders, p) });
-      checkoutsByEnvironment.set(p.environmentId, checkouts);
+      const projects = projectsByEnvironment.get(p.environmentId) ?? [];
+      projects.push(p);
+      projectsByEnvironment.set(p.environmentId, projects);
     }
-    for (const [environmentId, checkouts] of checkoutsByEnvironment) {
-      checkouts.sort((a, b) => compareCheckoutLabels(a.label, b.label));
-      const preferred =
-        checkouts.find((checkout) => checkout.holder === null) ??
-        checkouts.find((checkout) => checkout.holder?.working === false) ??
-        checkouts[0] ??
-        null;
-      pushEnvironment(environmentId, preferred?.projectId ?? null, checkouts);
+    for (const [environmentId, projects] of projectsByEnvironment) {
+      projects.sort((a, b) => compareCheckoutLabels(a.title, b.title));
+      const preferred = selectMachineCheckout(activeProject, projects, holders, {
+        sameFolder: unsentChat,
+      });
+      pushEnvironment(
+        environmentId,
+        preferred?.id ?? null,
+        projects.map((p) => ({
+          projectId: p.id,
+          label: p.title,
+          holder: checkoutHolderOf(holders, p),
+        })),
+      );
     }
   }
   envs.sort((a, b) => {
