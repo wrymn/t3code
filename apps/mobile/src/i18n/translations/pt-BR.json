@@ -3562,7 +3562,6 @@
   "ae183d0f5f35342f": "Rota",
   "bb65b41e1b95fb8b": "Direta",
   "d9f6965d342cec70": "Versão do app",
-  "575601234743a0b1": "Versão do host",
   "7ce5c72d71db3d27": "Erro",
   "66185fb44d236449": "ID de rastreamento",
   "1a0b465bc6ae14a6": [["host"], " não respondeu em nenhuma rota salva."],
@@ -7801,7 +7800,6 @@
   "aabe73827bb155fc": "Mostrado no seletor",
   "f96e428a9455fea1": "Redefinir",
   "414fa5c5df73621c": "Nenhum provedor configurado.",
-  "09455633d6d8eb3a": "Cor de destaque",
   "f817505ada9990ba": "As configurações abaixo se aplicam a todo o ambiente. Selecione Todos os projetos para alterá-las.",
   "c2beebce85252a36": "Nome de exibição",
   "612826ff2fa83b90": "Opções mostradas no editor de mensagens",
@@ -8029,8 +8027,6 @@
   "e99d1c1b9af739ef": "Ao adicionar, o agente é baixado para cada ambiente que você escolheu, o que pode levar alguns minutos.",
   "92dc35c84197a455": "Cor de destaque",
   "96e93f6b3214eaaf": "Origem",
-  "340fc68974240080": "Cor de destaque hexadecimal personalizada",
-  "0c2070457f10893f": "Limpar cor",
   "d625821545e3ae43": "Sessões nativas",
   "fc45acbd69f5f629": "Use a CLI existente para definir você mesmo o caminho e a pasta inicial.",
   "69e76525c4ea77a0": ["Remover argumento ", ["number"]],
@@ -8264,5 +8260,12 @@
   "4627b6cd779e19d8": ["Crie um link em ", ["targetName"], ": Configurações → Compartilhamento e acesso → Clientes → Criar link, depois cole o código aqui."],
   "3ef224a6d1edb064": "Não foi possível verificar atualizações",
   "0408f69f10dfe816": "Esta máquina não conseguiu consultar a versão mais recente. Pode haver uma mais nova.",
-  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],
+  "1d2712edba0b66f1": "Padrão",
+  "75b83f2e72610e07": ["Última versão conhecida do host: ", ["version"]],
+  "b75cd15ebeeef2b5": "Última versão conhecida do host",
+  "3945bcdfea44d57c": "O T3 Connect pode estar lento agora, ou sua rede pode estar bloqueando-o. Tente novamente em alguns minutos ou tente outra rede.",
+  "49bebc42afdc9546": "O nome desta pasta termina com um caractere em branco que os caminhos de projeto não podem manter. Renomeie a pasta e selecione-a novamente.",
+  "1ffd2114f5398807": "A sessão do T3 Connect não está disponível.",
+  "b63d4751811bce1d": "Ele já foi removido ou vinculado novamente. Confira a lista atualizada e tente de novo."
 }

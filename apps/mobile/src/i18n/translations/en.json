@@ -3553,7 +3553,6 @@
   "ae183d0f5f35342f": "Route",
   "bb65b41e1b95fb8b": "Direct",
   "d9f6965d342cec70": "App version",
-  "575601234743a0b1": "Host version",
   "7ce5c72d71db3d27": "Error",
   "66185fb44d236449": "Trace ID",
   "1a0b465bc6ae14a6": [["host"], " did not answer on any saved route."],
@@ -7345,7 +7344,6 @@
   "aabe73827bb155fc": "Shown in picker",
   "f96e428a9455fea1": "Reset",
   "414fa5c5df73621c": "No providers configured.",
-  "09455633d6d8eb3a": "Accent color",
   "f817505ada9990ba": "The settings below apply to the whole environment. Select All projects to change them.",
   "c2beebce85252a36": "Display name",
   "612826ff2fa83b90": "Options shown in the composer",
@@ -7573,8 +7571,6 @@
   "e99d1c1b9af739ef": "Adding it downloads the agent onto each environment you chose, which can take a few minutes.",
   "92dc35c84197a455": "Accent color",
   "96e93f6b3214eaaf": "Source",
-  "340fc68974240080": "Custom hex accent color",
-  "0c2070457f10893f": "Clear color",
   "d625821545e3ae43": "Native sessions",
   "fc45acbd69f5f629": "Use the existing CLI to set its path and home folder yourself.",
   "69e76525c4ea77a0": ["Remove argument ", ["number"]],
@@ -7808,5 +7804,12 @@
   "4627b6cd779e19d8": ["Create a link on ", ["targetName"], ": Settings → Sharing & access → Clients → Create link, then paste its code here."],
   "3ef224a6d1edb064": "Could not check for updates",
   "0408f69f10dfe816": "This machine could not look up the latest version. A newer one may be out.",
-  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]]
+  "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],
+  "1d2712edba0b66f1": "Default",
+  "75b83f2e72610e07": ["Last known host version ", ["version"]],
+  "b75cd15ebeeef2b5": "Last known host version",
+  "3945bcdfea44d57c": "T3 Connect may be slow right now, or your network may be blocking it. Try again in a few minutes, or try another network.",
+  "49bebc42afdc9546": "This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.",
+  "1ffd2114f5398807": "The T3 Connect session is unavailable.",
+  "b63d4751811bce1d": "It was already removed or linked again. Check the updated list and try again."
 }
