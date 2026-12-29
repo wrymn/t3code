@@ -225,6 +225,51 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
     ),
   );
 
+  it.effect("downloads the files a partial clone lacks in one fetch", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const handoff = yield* HandoffGit.HandoffGit;
+        const { root, origin, laptop, outDir } = yield* repos;
+        yield* sh(origin, ["--git-dir=.", "config", "uploadpack.allowFilter", "true"]);
+        yield* sh(origin, ["--git-dir=.", "config", "uploadpack.allowAnySHA1InWant", "true"]);
+        const partialBox = path.join(root, "partial-box");
+        yield* sh(root, [
+          "clone",
+          "--quiet",
+          "--no-checkout",
+          "--filter=blob:none",
+          `file://${origin}`,
+          partialBox,
+        ]);
+        const packs = fileSystem
+          .readDirectory(path.join(partialBox, ".git", "objects", "pack"))
+          .pipe(Effect.map((names) => names.filter((name) => name.endsWith(".promisor")).length));
+        const before = yield* packs;
+        yield* sh(laptop, ["checkout", "--quiet", "-b", "fix/login"]);
+
+        const packed = yield* handoff.pack({ cwd: laptop, handoffId: "partial", outDir });
+        const worktree = path.join(root, "partial-worktree");
+        yield* handoff.apply({
+          repoRoot: partialBox,
+          worktreePath: worktree,
+          handoffId: "partial",
+          bundlePath: packed.bundlePath,
+          branch: packed.branch,
+          tip: packed.tip,
+          snapshot: packed.snapshot,
+        });
+
+        assert.equal(
+          yield* fileSystem.readFileString(path.join(worktree, "old.ts")),
+          "export const gone = true;\n",
+        );
+        assert.equal((yield* packs) - before, 1);
+      }),
+    ),
+  );
+
   it.effect("refuses to move a thread mid-merge and keeps the conflict", () =>
     Effect.scoped(
       Effect.gen(function* () {

@@ -24,6 +24,7 @@ export const MAX_HANDOFF_BUNDLE_BYTES = 50 * 1024 * 1024;
 
 /** For each submodule, so a repository with many of them still arrives. */
 const SUBMODULE_CHECKOUT_TIMEOUT_MS = 120_000;
+const MISSING_FILES_TIMEOUT_MS = 240_000;
 const MAX_SUBMODULE_DEPTH = 16;
 
 const LFS_POINTER_MAX_BYTES = 1024;
@@ -1667,6 +1668,55 @@ const make = Effect.gen(function* () {
     return null;
   });
 
+  /**
+   * A partial clone downloads each file it lacks on its own connection during a path checkout,
+   * which takes minutes for a few hundred files. This gets them in one fetch. Best effort: the
+   * checkout still downloads whatever is left.
+   */
+  const fetchMissingFiles = Effect.fn("HandoffGit.fetchMissingFiles")(
+    function* (repoRoot: string, commit: string, env: NodeJS.ProcessEnv) {
+      const promisors = yield* git(
+        repoRoot,
+        ["config", "--type=bool", "--get-regexp", "^remote\\..*\\.promisor$", "^true$"],
+        { allowNonZeroExit: true },
+      );
+      const remotes = promisors.stdout
+        .split(/\r?\n/)
+        .flatMap((line) => /^remote\.(.+)\.promisor true$/.exec(line)?.[1] ?? []);
+      for (const remote of remotes) {
+        const missing: Array<string> = [];
+        yield* streamNullRecords(
+          repoRoot,
+          ["rev-list", "--objects", "--no-object-names", "--missing=print", "--no-walk", commit],
+          (line) => {
+            if (line.startsWith("?")) missing.push(line.slice(1).trim());
+          },
+          { separator: "\n" },
+        );
+        if (missing.length === 0) return;
+        yield* git(
+          repoRoot,
+          [
+            ...NO_HOOKS_ARGS,
+            // The ids are known to be missing, so there is no history to negotiate.
+            "-c",
+            "fetch.negotiationAlgorithm=noop",
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--filter=blob:none",
+            "--stdin",
+            remote,
+          ],
+          { env, stdin: `${missing.join("\n")}\n`, timeoutMs: MISSING_FILES_TIMEOUT_MS },
+        ).pipe(Effect.ignore);
+      }
+    },
+    (effect) => effect.pipe(Effect.ignore),
+  );
+
   /** The branch's upstream remote, else `origin`. */
   const readBaseRemoteUrl = Effect.fn("HandoffGit.readBaseRemoteUrl")(function* (
     repoRoot: string,
@@ -2432,6 +2482,7 @@ const make = Effect.gen(function* () {
         (yield* git(input.worktreePath, ["ls-tree", "-z", "--name-only", input.snapshot]))
           .stdout !== "";
       if (snapshotHasFiles) {
+        yield* fetchMissingFiles(repoRoot, input.snapshot, noHooksEnv);
         yield* git(
           input.worktreePath,
           [
