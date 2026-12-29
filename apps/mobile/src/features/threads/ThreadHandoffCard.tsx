@@ -5,9 +5,13 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { environmentTurnedOff } from "@t3tools/client-runtime/state/connections";
-import { threadAwaitsAdoption } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  threadAwaitsAdoption,
+  threadHandoffStepLabel,
+} from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { useGT } from "gt-react-native";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
 
@@ -20,6 +24,7 @@ import { useEnvironments } from "../../state/environments";
 import { useConnectLinkedEnvironment } from "../../state/linkedThread";
 import { threadHandoffEnvironment, useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useVisibleElapsedClock } from "./use-visible-second-clock";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 /** Machines an unasked connect was tried for; a failed one leaves the card's button after that. */
@@ -70,6 +75,26 @@ function AdoptMovedThread(props: {
   );
 }
 
+/** What the move is doing and for how long; its own component so only this line ticks. */
+function MoveProgress({
+  environmentId,
+  step,
+  startedAt,
+}: {
+  readonly environmentId: EnvironmentThreadShell["environmentId"];
+  readonly step: string;
+  readonly startedAt: string | undefined;
+}) {
+  const m = useMessages();
+  const start = Date.parse(startedAt ?? "");
+  const now = useVisibleElapsedClock(environmentId, Number.isFinite(start) ? start : null);
+  return (
+    <Text className="text-sm text-foreground-secondary" style={{ fontVariant: ["tabular-nums"] }}>
+      {Number.isFinite(start) ? `${step} · ${formatWholeSecondsDuration(now - start, m)}` : step}
+    </Text>
+  );
+}
+
 /**
  * A thread's move to a linked machine: asked for by its agent, waiting for its turn to end (with a way to keep it here),
  * under way, or failed (with a way to try again). A moved thread is followed to where it
@@ -78,6 +103,7 @@ function AdoptMovedThread(props: {
  */
 export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThreadShell }) {
   const gt = useGT();
+  const m = useMessages();
   const navigation = useNavigation();
   const openThread = useOpenLinkedThread();
   const openLinkedRead = useOpenLinkedThreadRead();
@@ -181,6 +207,7 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
         : handoff.state === "failed"
           ? handoff.lastError
           : null;
+  const step = handoff.state === "departing" ? threadHandoffStepLabel(handoff, m) : null;
 
   return (
     <View className="mx-3 mb-2 gap-2 rounded-xl border border-border-subtle bg-screen p-3">
@@ -193,6 +220,13 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
         {title}
       </Text>
       {detail === null ? null : <Text className="text-sm text-foreground-secondary">{detail}</Text>}
+      {handoff.state === "departing" && step !== null ? (
+        <MoveProgress
+          environmentId={thread.environmentId}
+          step={step}
+          startedAt={handoff.startedAt}
+        />
+      ) : null}
       {handoff.state === "pending" ? (
         <Button
           label={gt`Keep it here`}

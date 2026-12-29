@@ -607,6 +607,7 @@ it.live("finishes the original thread move after disconnecting during packaging"
         .pipe(Effect.forkScoped);
       yield* Deferred.await(packaging);
       const source = yield* a.orchestrator.getThreadProjection(threadId);
+      expect(source.thread.handoff).toMatchObject({ state: "departing", step: "packing" });
       // A WebSocket disconnect interrupts its outstanding request.
       const disconnect = yield* Fiber.interrupt(request).pipe(
         Effect.forkScoped({ startImmediately: true }),
@@ -740,7 +741,7 @@ it.live.each([
         if (lost > 0) {
           yield* Effect.flip(start);
           const before = yield* a.orchestrator.getThreadProjection(threadId);
-          expect(before.thread.handoff?.state).toBe("departing");
+          expect(before.thread.handoff).toMatchObject({ state: "departing", step: "setting-up" });
           if (checkoutRemoved) {
             expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
             yield* fileSystem.remove(laptopRepo, { recursive: true });
@@ -1766,6 +1767,10 @@ it.live("a stalled upload does not block another thread's accepted move", () =>
 
         yield* acceptDuringTurn(threadId, box.environmentId);
         yield* Effect.promise(() => uploadStarted.promise);
+        expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff).toMatchObject({
+          state: "departing",
+          step: "uploading",
+        });
         const second = ThreadId.make("thread:laptop-other");
         yield* acceptDuringTurn(second, healthy.environmentId);
         yield* idle(a.orchestrator, second);

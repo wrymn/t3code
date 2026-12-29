@@ -1,12 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { environmentTurnedOff } from "@t3tools/client-runtime/state/connections";
-import { threadAwaitsAdoption } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  threadAwaitsAdoption,
+  threadHandoffStepLabel,
+} from "@t3tools/client-runtime/state/peerLinks";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -14,6 +18,7 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
+import { useElapsedClock } from "../../lib/useSecondClock.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import {
@@ -79,6 +84,25 @@ function AdoptMovedThread(props: {
         />
       ) : null}
     </View>
+  );
+}
+
+/** What the move is doing and for how long; its own component so only this line ticks. */
+function MoveProgress(props: {
+  readonly environmentId: EnvironmentThreadShell["environmentId"];
+  readonly step: string;
+  readonly startedAt: string | undefined;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const start = Date.parse(props.startedAt ?? "");
+  const now = useElapsedClock(props.environmentId, Number.isFinite(start) ? start : null);
+  return (
+    <Text fontSize={14} color={theme.secondary}>
+      {Number.isFinite(start)
+        ? `${props.step} · ${formatWholeSecondsDuration(now - start, m)}`
+        : props.step}
+    </Text>
   );
 }
 
@@ -209,6 +233,7 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
         : handoff.state === "failed"
           ? handoff.lastError
           : null;
+  const step = handoff.state === "departing" ? threadHandoffStepLabel(handoff, m) : null;
 
   return (
     <View
@@ -227,6 +252,13 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
           {detail}
         </Text>
       )}
+      {handoff.state === "departing" && step !== null ? (
+        <MoveProgress
+          environmentId={thread.environmentId}
+          step={step}
+          startedAt={handoff.startedAt}
+        />
+      ) : null}
       {handoff.state === "pending" ? (
         <Button
           label={cancelling ? m(msg("Cancelling…")) : m(msg("Keep it here"))}

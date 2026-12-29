@@ -230,6 +230,9 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     label: Schema.String,
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
+    /** What the move is doing now and since when it runs, as ISO text, for clients to show. */
+    step: Schema.optionalKey(Schema.Literals(["packing", "uploading", "setting-up"])),
+    startedAt: Schema.optionalKey(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
     sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
     sentScratch: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),

@@ -1,7 +1,7 @@
 import type { WorktreeSubmodules } from "@t3tools/contracts/environment";
 import { MAX_HANDOFF_SUBAGENT_BRANCHES } from "@t3tools/contracts/orchestratorMcp";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
-import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
+import { VcsProcessExitError, VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
@@ -41,6 +41,14 @@ const NON_INTERACTIVE_ENV: NodeJS.ProcessEnv = {
 };
 
 const isTimeoutError = Schema.is(VcsProcessTimeoutError);
+const isExitError = Schema.is(VcsProcessExitError);
+
+/** What the slow git steps do, in the words of someone who only sees the move. */
+const STEP_WORK: Partial<Record<string, string>> = {
+  bundle: "Packing the changes",
+  checkout: "Checking out the files",
+  fetch: "Fetching the branch",
+};
 
 /** The work a thread hands off: its branch tip and the working tree on top of it. */
 export interface HandoffPackage {
@@ -144,7 +152,21 @@ export class HandoffGitStepError extends Schema.TaggedError<HandoffGitStepError>
   },
 ) {
   override get message(): string {
-    return this.detail ?? `git ${this.step} failed.`;
+    if (this.detail !== undefined) return this.detail;
+    const { cause } = this;
+    if (isTimeoutError(cause)) {
+      const minutes = Math.max(1, Math.round(cause.timeoutMs / 60_000));
+      return `${STEP_WORK[this.step] ?? `git ${this.step}`} took longer than ${minutes} ${
+        minutes === 1 ? "minute" : "minutes"
+      }, so the move was stopped. The thread is still here and can be moved again.`;
+    }
+    return isExitError(cause)
+      ? `git ${this.step} failed${
+          cause.failureKind === "authentication"
+            ? " because git could not sign in to the remote"
+            : ` with exit code ${cause.exitCode}`
+        }.`
+      : `git ${this.step} failed.`;
   }
 }
 

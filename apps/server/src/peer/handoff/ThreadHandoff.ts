@@ -686,6 +686,15 @@ const make = Effect.gen(function* () {
   });
 
   type Departing = Extract<OrchestrationV2ThreadHandoff, { state: "departing" }>;
+  const asDeparting = (move: Omit<Departing, "state" | "step" | "startedAt">) =>
+    DateTime.now.pipe(
+      Effect.map((now): Departing => ({
+        ...move,
+        state: "departing",
+        step: "packing",
+        startedAt: DateTime.formatIso(now),
+      })),
+    );
   // Subagent snapshot commits belong to a particular upload. Repacking can change their ids.
   interface Recovery {
     readonly handoffId: string;
@@ -713,6 +722,13 @@ const make = Effect.gen(function* () {
     let mayHaveLanded = uncertain;
     if (uncertain) recovering.set(threadId, recovery);
     const scope = scopeFor(thread);
+    // Only for show, so a write that fails never ends the move. A retry stays on its last step.
+    const showUploading =
+      handoff.confirmingImport === true
+        ? Effect.void
+        : setHandoff(threadId, "departing", { ...handoff, step: "uploading" }, "uploading").pipe(
+            Effect.ignore,
+          );
     let replaceBundle = false;
     const attempt = Effect.gen(function* () {
       const projectId =
@@ -803,6 +819,7 @@ const make = Effect.gen(function* () {
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
         );
+        yield* showUploading;
         // Remember a replacement before POST. Shutdown can lose the reply to a stored archive.
         return yield* upload(
           scope,
@@ -847,6 +864,7 @@ const make = Effect.gen(function* () {
               );
       if (packed !== undefined) {
         if (replaceBundle) uncertain = true;
+        yield* showUploading;
         const attachmentId = yield* upload(scope, handoff.environmentId, packed);
         const { branch, tip, snapshot, extras, lfs } = packed;
         recovery.upload = { bundle: { attachmentId, branch, tip, snapshot }, extras, lfs };
@@ -997,6 +1015,7 @@ const make = Effect.gen(function* () {
           "departing",
           {
             ...handoff,
+            step: "setting-up",
             confirmingImport: true,
             ...(bundle === undefined ? {} : { sentBundle: bundle }),
             ...(scratch === undefined ? {} : { sentScratch: scratch }),
@@ -1473,7 +1492,7 @@ const make = Effect.gen(function* () {
             message: SUBAGENTS_STILL_WORK,
           });
         }
-        const moving: OrchestrationV2ThreadHandoff = { state: "departing", ...base };
+        const moving = yield* asDeparting(base);
         yield* setHandoff(input.threadId, current, moving, "departing", undefined, request?.id);
         if (request === undefined) {
           yield* closeOpenRequests(input.threadId).pipe(Effect.ignoreCause({ log: true }));
@@ -1591,7 +1610,7 @@ const make = Effect.gen(function* () {
           return;
         }
         const { acceptedAt: _accepted, ...moving } = handoff;
-        yield* setHandoff(threadId, "pending", { ...moving, state: "departing" }, "departing");
+        yield* setHandoff(threadId, "pending", yield* asDeparting(moving), "departing");
       }
       const now = yield* threads.getThreadRecords(threadId, []);
       if (now.thread.handoff?.state === "departing") {
