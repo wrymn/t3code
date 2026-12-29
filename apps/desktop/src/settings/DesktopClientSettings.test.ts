@@ -63,6 +63,7 @@ const clientSettings: ClientSettings = {
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
   threadDetailsOrder: [],
+  checkoutOrder: [],
   sidebarRowLayout: {},
   sidebarWorkingShelfEnabled: false,
   loadBalancingEnabled: false,

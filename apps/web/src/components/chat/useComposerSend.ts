@@ -75,6 +75,7 @@ import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
+import { confirmHeldCheckout } from "~/lib/confirmHeldCheckout";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
@@ -1081,6 +1082,28 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
       return;
+    }
+    if (isLocalDraftThread) {
+      const readDraft = () =>
+        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+      const draftBeforeQuestion = readDraft();
+      sendInFlightRef.current = true;
+      const confirmed = await confirmHeldCheckout(activeProject, (threadId) => {
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(scopeThreadRef(environmentId, threadId)),
+        });
+      }).finally(() => {
+        sendInFlightRef.current = false;
+      });
+      if (!confirmed) return;
+      if (composerDraftContentChanged(draftBeforeQuestion, readDraft())) {
+        setThreadError(
+          activeThread.id,
+          m(msg("Draft changed while preparing this message. Review it and send again.")),
+        );
+        return;
+      }
     }
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({

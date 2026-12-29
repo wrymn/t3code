@@ -13429,5 +13429,13 @@
   "bae809ffe29d4294": ["Codex verwendet dann die Anmeldung der Codex CLI auf ", ["environment"], ". Das kann ein anderes Konto oder ein API-Schlüssel sein. Prüfe nach dem Wechsel das Konto und melde dich bei Bedarf an."],
   "75d24dfc61fcfbae": "Du kannst auf dieser Seite wieder zurückwechseln.",
   "2da3572558e5c856": "Wechseln",
-  "eba18fc603437205": [["provider"], " wieder auf die ChatGPT-Verbindung umstellen?"]
+  "eba18fc603437205": [["provider"], " wieder auf die ChatGPT-Verbindung umstellen?"],
+  "add606422669c323": ["Trotzdem in ", ["checkout"], " starten?"],
+  "e6fb674226ac03d6": ["„", ["title"], "“ arbeitet dort gerade. Zwei Agenten in einem Checkout verursachen Konflikte."],
+  "0434ae938554d807": ["„", ["title"], "“ ist dort noch offen und hat vielleicht unfertige Änderungen."],
+  "47977483ea9844e9": "Trotzdem starten",
+  "cf4726825a3edca0": "Diesen Thread öffnen",
+  "adc98b17ebff7376": [["name"], " für neue Threads früher verwenden"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Belegt"
 }

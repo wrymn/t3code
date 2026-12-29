@@ -1,5 +1,6 @@
 import {
-  compareCheckoutLabels,
+  isCheckoutSlot,
+  orderCheckouts,
   pickFreeCheckout,
   resolveCheckoutHolders,
 } from "@t3tools/client-runtime/state/checkout-holders";
@@ -11,14 +12,15 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
+import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readThreadShells } from "../state/entities";
 import { readPrimaryEnvironmentId } from "../state/environments";
-import { environmentSummaries } from "../state/presentation";
+import { environmentPresentations, environmentSummaries } from "../state/presentation";
 
 /**
  * A new thread asked for in a checkout another open thread holds starts in a free checkout of
- * the same repository instead: this machine's first, then the other connected machines'.
+ * the same repository instead, in the order the machine picker lists them.
  */
 export function preferFreeCheckout(
   projectRef: ScopedProjectRef,
@@ -32,22 +34,22 @@ export function preferFreeCheckout(
   if (!requested) return projectRef;
   const groupKey = deriveLogicalProjectKeyFromSettings(requested, groupingSettings);
   const connected = new Set(appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom));
-  const primaryEnvironmentId = readPrimaryEnvironmentId();
-  const candidates = projects
-    .filter(
-      (project) =>
-        project.archivedAt == null &&
-        connected.has(project.environmentId) &&
-        deriveLogicalProjectKeyFromSettings(project, groupingSettings) === groupKey,
-    )
-    .toSorted(
-      (a, b) =>
-        Number(b.environmentId === primaryEnvironmentId) -
-          Number(a.environmentId === primaryEnvironmentId) ||
-        compareCheckoutLabels(a.title, b.title),
-    );
-  if (candidates.length < 2) return projectRef;
-  const holders = resolveCheckoutHolders(readThreadShells(), new Date().toISOString());
-  const target = pickFreeCheckout({ requested, candidates, holders });
+  const group = projects.filter(
+    (project) =>
+      project.archivedAt == null &&
+      connected.has(project.environmentId) &&
+      deriveLogicalProjectKeyFromSettings(project, groupingSettings) === groupKey,
+  );
+  if (group.length < 2) return projectRef;
+  const slots = group.some((project) => isCheckoutSlot(projects, project));
+  const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
+  const candidates = orderCheckouts(group, {
+    slots,
+    order: getClientSettings().checkoutOrder,
+    primaryEnvironmentId: readPrimaryEnvironmentId(),
+    environmentLabel: (environmentId) => presentations.get(environmentId)?.entry.target.label ?? "",
+  });
+  const holders = resolveCheckoutHolders(readThreadShells(), projects, new Date().toISOString());
+  const target = pickFreeCheckout({ slots, requested, candidates, holders });
   return scopeProjectRef(target.environmentId, target.id);
 }

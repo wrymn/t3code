@@ -12641,5 +12641,13 @@
   "bae809ffe29d4294": ["Codex will use the Codex CLI sign-in on ", ["environment"], ", which may be a different account or an API key. Check the account after switching and sign in if needed."],
   "75d24dfc61fcfbae": "You can switch back from this page.",
   "2da3572558e5c856": "Switch",
-  "eba18fc603437205": ["Switch ", ["provider"], " back to the ChatGPT connection?"]
+  "eba18fc603437205": ["Switch ", ["provider"], " back to the ChatGPT connection?"],
+  "add606422669c323": ["Start in ", ["checkout"], " anyway?"],
+  "e6fb674226ac03d6": ["\"", ["title"], "\" is working there now. Two agents in one checkout cause conflicts."],
+  "0434ae938554d807": ["\"", ["title"], "\" is still open there and may have unfinished changes."],
+  "47977483ea9844e9": "Start anyway",
+  "cf4726825a3edca0": "Open that thread",
+  "adc98b17ebff7376": ["Try ", ["name"], " earlier for new threads"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Taken"
 }

@@ -35,6 +35,8 @@ export interface EnvironmentOption {
   machine: EnvironmentMachineKind;
   /** Every checkout of the project on this machine; pickers list them when there are several. */
   checkouts?: readonly CheckoutOption[];
+  /** Listed in the order new threads try checkouts, which the picker can change; never pinned. */
+  orderable?: boolean;
 }
 
 /** Picker rows: the machine itself, or one per checkout when it has several. */
@@ -44,6 +46,7 @@ export function environmentPickerRows(env: EnvironmentOption) {
     return checkouts.map((checkout) => ({
       key: `${env.environmentId}:${checkout.projectId}`,
       projectId: checkout.projectId,
+      orderProjectId: env.orderable ? checkout.projectId : null,
       label: checkout.label,
       holder: checkout.holder,
     }));
@@ -52,6 +55,7 @@ export function environmentPickerRows(env: EnvironmentOption) {
     {
       key: env.environmentId,
       projectId: null,
+      orderProjectId: env.orderable ? env.projectId : null,
       label: env.label,
       // Unknown (no checkouts listed, as for scratch drafts) shows no status.
       holder: env.checkouts ? (checkouts[0]?.holder ?? null) : undefined,

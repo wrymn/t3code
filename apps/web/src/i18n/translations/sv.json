@@ -12915,5 +12915,13 @@
   "bae809ffe29d4294": ["Codex använder Codex CLI-inloggningen på ", ["environment"], ", som kan vara ett annat konto eller en API-nyckel. Kontrollera kontot efter bytet och logga in vid behov."],
   "75d24dfc61fcfbae": "Du kan byta tillbaka på den här sidan.",
   "2da3572558e5c856": "Byt",
-  "eba18fc603437205": ["Byta tillbaka ", ["provider"], " till ChatGPT-anslutningen?"]
+  "eba18fc603437205": ["Byta tillbaka ", ["provider"], " till ChatGPT-anslutningen?"],
+  "add606422669c323": ["Starta i ", ["checkout"], " ändå?"],
+  "e6fb674226ac03d6": ["”", ["title"], "” arbetar där just nu. Två agenter i samma utcheckning orsakar konflikter."],
+  "0434ae938554d807": ["”", ["title"], "” är fortfarande öppen där och kan ha oavslutade ändringar."],
+  "47977483ea9844e9": "Starta ändå",
+  "cf4726825a3edca0": "Öppna den tråden",
+  "adc98b17ebff7376": ["Prova ", ["name"], " tidigare för nya trådar"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Upptagen"
 }

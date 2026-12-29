@@ -13135,5 +13135,13 @@
   "bae809ffe29d4294": ["O Codex usará o login da CLI do Codex em ", ["environment"], ", que pode ser outra conta ou uma chave de API. Confira a conta após a mudança e faça login se necessário."],
   "75d24dfc61fcfbae": "Você pode voltar por esta página.",
   "2da3572558e5c856": "Mudar",
-  "eba18fc603437205": ["Voltar ", ["provider"], " para a conexão do ChatGPT?"]
+  "eba18fc603437205": ["Voltar ", ["provider"], " para a conexão do ChatGPT?"],
+  "add606422669c323": ["Iniciar em ", ["checkout"], " mesmo assim?"],
+  "e6fb674226ac03d6": ["\"", ["title"], "\" está trabalhando lá agora. Dois agentes no mesmo checkout causam conflitos."],
+  "0434ae938554d807": ["\"", ["title"], "\" ainda está aberta lá e pode ter alterações inacabadas."],
+  "47977483ea9844e9": "Iniciar mesmo assim",
+  "cf4726825a3edca0": "Abrir essa thread",
+  "adc98b17ebff7376": ["Tentar ", ["name"], " antes para novas threads"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Ocupado"
 }

@@ -13234,5 +13234,13 @@
   "bae809ffe29d4294": ["Codex utilisera la connexion de la CLI Codex sur ", ["environment"], ", qui peut être un autre compte ou une clé d’API. Vérifiez le compte après le changement et connectez-vous si nécessaire."],
   "75d24dfc61fcfbae": "Vous pouvez revenir en arrière depuis cette page.",
   "2da3572558e5c856": "Changer",
-  "eba18fc603437205": ["Rétablir la connexion ChatGPT pour ", ["provider"], " ?"]
+  "eba18fc603437205": ["Rétablir la connexion ChatGPT pour ", ["provider"], " ?"],
+  "add606422669c323": ["Démarrer quand même dans ", ["checkout"], " ?"],
+  "e6fb674226ac03d6": ["« ", ["title"], " » y travaille en ce moment. Deux agents dans un même checkout provoquent des conflits."],
+  "0434ae938554d807": ["« ", ["title"], " » y est encore ouvert et peut avoir des modifications inachevées."],
+  "47977483ea9844e9": "Démarrer quand même",
+  "cf4726825a3edca0": "Ouvrir ce fil",
+  "adc98b17ebff7376": ["Essayer ", ["name"], " plus tôt pour les nouveaux fils"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Occupé"
 }

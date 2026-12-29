@@ -64,6 +64,7 @@ import {
   shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
 import { CheckoutHolderLabel } from "./CheckoutHolderLabel";
+import { CheckoutMoveUpButton } from "./CheckoutMoveUpButton";
 import {
   BranchToolbarBranchSelector,
   type BranchToolbarBranchSelectorHandle,
@@ -274,7 +275,8 @@ const RunContextSelector = memo(function RunContextSelector({
   const orderedEnvironments = useOrderWhileOpen(
     availableEnvironments ?? [],
     (env) => env.environmentId,
-    menuOpen,
+    // A moved checkout shows its new place at once.
+    menuOpen && !availableEnvironments?.some((env) => env.orderable),
   );
   const activeEnvironment =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
@@ -439,7 +441,7 @@ const RunContextSelector = memo(function RunContextSelector({
             keybindings,
             orderedEnvironments,
             (env) => env.environmentId,
-            (env) => setEnvironmentPinned(env.environmentId, !env.pinned),
+            (env) => !env.orderable && setEnvironmentPinned(env.environmentId, !env.pinned),
           )
         }
         {...(!isPanel ? composerFloatingLayerProps : {})}
@@ -511,7 +513,14 @@ const RunContextSelector = memo(function RunContextSelector({
                               {row.label}
                             </span>
                             <CheckoutHolderLabel holder={row.holder} />
-                            {row.projectId === null ? (
+                            {row.orderProjectId !== null ? (
+                              <CheckoutMoveUpButton
+                                environments={orderedEnvironments}
+                                environmentId={env.environmentId}
+                                projectId={row.orderProjectId}
+                                label={row.label}
+                              />
+                            ) : row.projectId === null ? (
                               <ProjectPinButton
                                 name={env.label}
                                 pinned={env.pinned === true}

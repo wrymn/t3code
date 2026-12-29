@@ -14004,5 +14004,13 @@
   "bae809ffe29d4294": ["Codex użyje logowania Codex CLI na ", ["environment"], ". Może to być inne konto lub klucz API. Po przełączeniu sprawdź konto i w razie potrzeby zaloguj się."],
   "75d24dfc61fcfbae": "Możesz przełączyć z powrotem na tej stronie.",
   "2da3572558e5c856": "Przełącz",
-  "eba18fc603437205": ["Przełączyć ", ["provider"], " z powrotem na połączenie ChatGPT?"]
+  "eba18fc603437205": ["Przełączyć ", ["provider"], " z powrotem na połączenie ChatGPT?"],
+  "add606422669c323": ["Mimo to rozpocząć w ", ["checkout"], "?"],
+  "e6fb674226ac03d6": ["„", ["title"], "” właśnie tam pracuje. Dwóch agentów w jednym checkoucie powoduje konflikty."],
+  "0434ae938554d807": ["„", ["title"], "” jest tam nadal otwarty i może mieć niedokończone zmiany."],
+  "47977483ea9844e9": "Rozpocznij mimo to",
+  "cf4726825a3edca0": "Otwórz ten wątek",
+  "adc98b17ebff7376": ["Używaj ", ["name"], " wcześniej dla nowych wątków"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Zajęte"
 }

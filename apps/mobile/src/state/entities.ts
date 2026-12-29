@@ -118,7 +118,10 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
 }
 
-const checkoutHoldersAtom = makeCheckoutHoldersAtom(environmentThreadShells.threadShellsAtom);
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(
+  environmentThreadShells.threadShellsAtom,
+  environmentProjects.projectsAtom,
+);
 
 /** Which open thread holds each checkout; see resolveCheckoutHolders. */
 export function useCheckoutHolders() {

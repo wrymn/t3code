@@ -37,7 +37,7 @@ import { preferencesAtom } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
-import { environmentThreadShells } from "../../state/threads.ts";
+import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -50,7 +50,10 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { useNewChatContext } from "./newChatContext.ts";
 
-const checkoutHoldersAtom = makeCheckoutHoldersAtom(environmentThreadShells.threadShellsAtom);
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(
+  environmentThreadShells.threadShellsAtom,
+  environmentProjects.projectsAtom,
+);
 
 /**
  * apps/mobile's getProjectScopeSelectionTarget: the group's open copy on a connected environment,

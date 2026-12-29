@@ -4,6 +4,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   checkoutHolderOf,
+  checkoutOrderKey,
+  moveCheckoutUp,
+  orderCheckouts,
   pickFreeCheckout,
   resolveCheckoutHolders,
   selectMachineCheckout,
@@ -45,6 +48,30 @@ function thread(
   };
 }
 
+const project = (
+  environmentId: EnvironmentId,
+  rootPath: string,
+  folder: string,
+): EnvironmentProject => ({
+  environmentId,
+  id: ProjectId.make(`${rootPath}${folder}`),
+  title: `${rootPath}${folder}`,
+  workspaceRoot: `${rootPath}${folder}`,
+  repositoryIdentity: {
+    canonicalKey: "github.com/acme/demo",
+    locator: {
+      source: "git-remote",
+      remoteName: "origin",
+      remoteUrl: "https://github.com/acme/demo.git",
+    },
+    rootPath,
+  },
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
 describe("resolveCheckoutHolders", () => {
   it("lends a checkout to an open thread until it is settled or snoozed", () => {
     const holders = resolveCheckoutHolders(
@@ -53,6 +80,7 @@ describe("resolveCheckoutHolders", () => {
         thread("settled", two, { settledOverride: "settled" }),
         thread("snoozed", miniCheckout, { snoozedUntil: "2026-06-11T00:00:00.000Z" }),
       ],
+      [],
       NOW,
     );
     expect(checkoutHolderOf(holders, one)?.title).toBe("open");
@@ -89,9 +117,31 @@ describe("resolveCheckoutHolders", () => {
           },
         }),
       ],
+      [],
       NOW,
     );
     expect(checkoutHolderOf(holders, one)).toBeNull();
+  });
+
+  it("counts a worktree thread where the machine has several checkouts of the repository", () => {
+    const slot = project(mac, "/work/demo", "");
+    const single = project(mini, "/srv/demo", "");
+    const projects = [
+      slot,
+      project(mac, "/work/demo-2", ""),
+      single,
+      project(mini, "/srv/demo", "/apps/web"),
+    ];
+    const holders = resolveCheckoutHolders(
+      [
+        thread("in slot", slot, { worktreePath: "/tmp/wt" }),
+        thread("in worktree", single, { worktreePath: "/tmp/wt" }),
+      ],
+      projects,
+      NOW,
+    );
+    expect(checkoutHolderOf(holders, slot)?.title).toBe("in slot");
+    expect(checkoutHolderOf(holders, single)).toBeNull();
   });
 
   it("names the working thread over a newer idle one", () => {
@@ -109,6 +159,7 @@ describe("resolveCheckoutHolders", () => {
         }),
         thread("idle", one, { updatedAt: NOW }),
       ],
+      [],
       NOW,
     );
     expect(checkoutHolderOf(holders, one)).toMatchObject({ title: "working", working: true });
@@ -117,10 +168,18 @@ describe("resolveCheckoutHolders", () => {
 
 describe("pickFreeCheckout", () => {
   it("keeps a free request and otherwise takes the first free candidate", () => {
-    const holders = resolveCheckoutHolders([thread("a", one)], NOW);
+    const holders = resolveCheckoutHolders([thread("a", one)], [], NOW);
     const candidates = [one, two, miniCheckout];
-    expect(pickFreeCheckout({ requested: two, candidates, holders })).toBe(two);
-    expect(pickFreeCheckout({ requested: one, candidates, holders })).toBe(two);
+    expect(pickFreeCheckout({ slots: false, requested: two, candidates, holders })).toBe(two);
+    expect(pickFreeCheckout({ slots: false, requested: one, candidates, holders })).toBe(two);
+  });
+
+  it("takes slots in order even when the requested one is free", () => {
+    const holders = resolveCheckoutHolders([thread("a", one)], [], NOW);
+    const candidates = [one, miniCheckout, two];
+    expect(pickFreeCheckout({ slots: true, requested: two, candidates, holders })).toBe(
+      miniCheckout,
+    );
   });
 
   it("prefers a checkout an idle thread holds when every checkout is held", () => {
@@ -136,45 +195,25 @@ describe("pickFreeCheckout", () => {
     };
     const holders = resolveCheckoutHolders(
       [thread("a", one, running), thread("b", two), thread("c", miniCheckout)],
+      [],
       NOW,
     );
     const candidates = [one, two, miniCheckout];
-    expect(pickFreeCheckout({ requested: one, candidates, holders })).toBe(two);
-    expect(pickFreeCheckout({ requested: miniCheckout, candidates, holders })).toBe(miniCheckout);
+    expect(pickFreeCheckout({ slots: false, requested: one, candidates, holders })).toBe(two);
+    expect(pickFreeCheckout({ slots: false, requested: miniCheckout, candidates, holders })).toBe(
+      miniCheckout,
+    );
   });
 });
 
 describe("selectMachineCheckout", () => {
-  const project = (
-    environmentId: EnvironmentId,
-    rootPath: string,
-    folder: string,
-  ): EnvironmentProject => ({
-    environmentId,
-    id: ProjectId.make(`${rootPath}${folder}`),
-    title: `${rootPath}${folder}`,
-    workspaceRoot: `${rootPath}${folder}`,
-    repositoryIdentity: {
-      canonicalKey: "github.com/acme/demo",
-      locator: {
-        source: "git-remote",
-        remoteName: "origin",
-        remoteUrl: "https://github.com/acme/demo.git",
-      },
-      rootPath,
-    },
-    defaultModelSelection: null,
-    scripts: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  });
   const macRoot = project(mac, "/work/demo", "");
   const app = project(mini, "/srv/demo", "/apps/web");
   const root = project(mini, "/srv/demo", "");
   const secondRoot = project(mini, "/srv/demo-2", "");
 
   it("moves an unsent chat to the least busy checkout of its own folder", () => {
-    const holders = resolveCheckoutHolders([thread("a", root)], NOW);
+    const holders = resolveCheckoutHolders([thread("a", root)], [], NOW);
     const pick = (checkouts: EnvironmentProject[], sameFolder = true) =>
       selectMachineCheckout(macRoot, checkouts, holders, { sameFolder });
     expect(pick([app, root, secondRoot])).toBe(secondRoot);
@@ -182,5 +221,39 @@ describe("selectMachineCheckout", () => {
     expect(pick([app, root])).toBe(root);
     expect(pick([app])).toBe(app);
     expect(pick([app, root], false)).toBe(app);
+  });
+});
+
+describe("checkout order", () => {
+  const mac2 = project(mac, "/work/demo-2", "");
+  const mac3 = project(mac, "/work/demo-3", "");
+  const mini1 = project(mini, "/srv/demo-1", "");
+  const mini2 = project(mini, "/srv/demo-2", "");
+  const list = (order: ReadonlyArray<string>, slots = true) =>
+    orderCheckouts([mac2, mac3, mini2, mini1], {
+      slots,
+      order,
+      primaryEnvironmentId: mac,
+      environmentLabel: (environmentId) => environmentId,
+    });
+
+  it("offers this machine's slots last until the user moves them", () => {
+    expect(list([])).toEqual([mini1, mini2, mac2, mac3]);
+    expect(list([], false)).toEqual([mac2, mac3, mini1, mini2]);
+    const machines = [[mini1, mini2].map(checkoutOrderKey), [mac2, mac3].map(checkoutOrderKey)];
+    expect(list(moveCheckoutUp(machines, checkoutOrderKey(mac3)))).toEqual([
+      mini1,
+      mini2,
+      mac3,
+      mac2,
+    ]);
+    expect(list(moveCheckoutUp(machines, checkoutOrderKey(mac2)))).toEqual([
+      mac2,
+      mac3,
+      mini1,
+      mini2,
+    ]);
+    // A slot added later joins its machine instead of going last.
+    expect(list([mini1, mac2, mac3].map(checkoutOrderKey))).toEqual([mini1, mini2, mac2, mac3]);
   });
 });

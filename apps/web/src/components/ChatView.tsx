@@ -377,6 +377,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { CheckoutSlotGrid } from "./CheckoutSlotGrid";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -4504,6 +4505,13 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
+                        <CheckoutSlotGrid
+                          draftId={draftId}
+                          activeProjectRef={activeProjectRef}
+                          locked={machineLocked}
+                          runTargets={logicalProjectEnvironments}
+                          onEnvironmentChange={onEnvironmentChangeStable}
+                        />
                         <DraftHeroHeadline
                           draftId={draftId}
                           activeProjectRef={activeProjectRef}

@@ -6,6 +6,10 @@ import { useThreadPopoutStore } from "./threadPopoutStore";
 type ConfirmDialogRequestOptions = ConfirmDialogOptions & {
   /** Scrolls between the question and the buttons. */
   readonly details?: ReactNode;
+  /** Replaces "Confirm". */
+  readonly confirmLabel?: string;
+  /** A third way out: answers no, then runs. */
+  readonly alternative?: { readonly label: string; readonly onSelect: () => void };
 };
 
 type Confirmation = {
@@ -13,6 +17,8 @@ type Confirmation = {
   readonly variant: ConfirmDialogVariant;
   readonly initialFocus: ConfirmDialogOptions["initialFocus"];
   readonly details: ReactNode;
+  readonly confirmLabel: string | undefined;
+  readonly alternative: ConfirmDialogRequestOptions["alternative"];
 };
 
 type ConfirmDialogState =
@@ -34,8 +40,8 @@ function createConfirmDialogQueue() {
   function showNext() {
     const next = pending[0];
     if (!next) return publish(idleState);
-    const { message, variant, initialFocus, details } = next;
-    publish({ status: "confirming", message, variant, initialFocus, details });
+    const { resolve: _, ...confirmation } = next;
+    publish({ status: "confirming", ...confirmation });
   }
 
   function reset() {
@@ -60,6 +66,8 @@ function createConfirmDialogQueue() {
           variant: options?.variant ?? "default",
           initialFocus: options?.initialFocus,
           details: options?.details,
+          confirmLabel: options?.confirmLabel,
+          alternative: options?.alternative,
           resolve,
         });
         if (state.status === "idle") showNext();
@@ -67,9 +75,10 @@ function createConfirmDialogQueue() {
     },
     // A late click or animation callback must never answer the next question.
     respond(shown: ConfirmDialogState, confirmed: boolean) {
-      if (state !== shown || state.status !== "confirming") return;
+      if (state !== shown || state.status !== "confirming") return false;
       pending.shift()?.resolve(confirmed);
       publish({ ...state, status: "closing" });
+      return true;
     },
     completeClose(shown: ConfirmDialogState) {
       if (state === shown && state.status === "closing") showNext();

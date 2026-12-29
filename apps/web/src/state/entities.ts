@@ -59,6 +59,7 @@ const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> 
 
 const checkoutHoldersAtom = makeCheckoutHoldersAtom(
   environmentThreadShells.quietThreadShellsAtom,
+  environmentProjects.projectsAtom,
 ).pipe(Atom.withLabel("web-checkout-holders"));
 
 const EMPTY_PROJECT_ATOM = Atom.make<EnvironmentProject | null>(null).pipe(

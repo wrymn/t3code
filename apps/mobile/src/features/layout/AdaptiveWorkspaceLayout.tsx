@@ -669,6 +669,7 @@ function AdaptiveWorkspaceLayoutContent(
             saved?.lastThreadProject,
             resolveCheckoutHolders(
               appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+              projects,
               new Date().toISOString(),
             ),
           )
