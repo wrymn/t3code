@@ -13189,5 +13189,6 @@
   "cf4726825a3edca0": "Abrir ese hilo",
   "adc98b17ebff7376": ["Probar ", ["name"], " antes para los hilos nuevos"],
   "8820b990cf5b962c": "RAM",
-  "002171bd4d594f59": "Ocupado"
+  "002171bd4d594f59": "Ocupado",
+  "2fcacf2ba4a5d09b": ["Checkouts libres: ", ["free"], " de ", ["total"]]
 }

@@ -6,9 +6,11 @@ import {
   checkoutHolderOf,
   checkoutOrderKey,
   moveCheckoutUp,
+  countFreeSlots,
   orderCheckouts,
   pickFreeCheckout,
   resolveCheckoutHolders,
+  shortCheckoutLabels,
   selectMachineCheckout,
 } from "./checkoutHolders.ts";
 import type { EnvironmentProject } from "./models.ts";
@@ -255,5 +257,30 @@ describe("checkout order", () => {
     ]);
     // A slot added later joins its machine instead of going last.
     expect(list([mini1, mac2, mac3].map(checkoutOrderKey))).toEqual([mini1, mini2, mac2, mac3]);
+  });
+});
+
+describe("free slots", () => {
+  const mac1 = project(mac, "/work/demo-1", "");
+  const mac2 = project(mac, "/work/demo-2", "");
+  const mini1 = project(mini, "/srv/demo-1", "");
+  const mini2 = project(mini, "/srv/demo-2", "");
+
+  it("leaves out checkouts grouped on their own and machines that are away", () => {
+    const projects = [mac1, mac2, mini1, mini2];
+    const options = {
+      connected: new Set<string>([mac, mini]),
+      groupKey: (entry: EnvironmentProject) => (entry === mac1 ? "alone" : "together"),
+    };
+    expect(countFreeSlots(projects, new Map(), options)).toEqual({ free: 3, total: 3 });
+    expect(
+      countFreeSlots(projects, new Map(), { ...options, connected: new Set<string>([mac]) }),
+    ).toEqual({ free: 1, total: 1 });
+    expect(countFreeSlots([mac1, mini1], new Map(), options)).toEqual({ free: 0, total: 0 });
+  });
+
+  it("names checkouts without the parts their titles share", () => {
+    expect(shortCheckoutLabels(["PC 1 - Demo", "Demo · Mini 2"])).toEqual(["PC 1", "Mini 2"]);
+    expect(shortCheckoutLabels(["Demo", "Demo"])).toEqual(["Demo", "Demo"]);
   });
 });

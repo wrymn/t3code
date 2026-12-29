@@ -6,6 +6,7 @@ import {
   checkoutHolderOf,
   isCheckoutSlot,
   orderCheckouts,
+  shortCheckoutLabels,
 } from "@t3tools/client-runtime/state/checkout-holders";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -79,6 +80,7 @@ function MachineMemory({ environmentId }: { readonly environmentId: EnvironmentI
 
 function SlotCell(props: {
   readonly project: EnvironmentProject;
+  readonly label: string;
   readonly holder: CheckoutHolder | null;
   readonly selected: boolean;
   readonly disabled: boolean;
@@ -107,8 +109,7 @@ function SlotCell(props: {
           />
         }
       >
-        {/* "Project · PC 1" reads as "PC 1": every cell is the same project. */}
-        <span className="max-w-full truncate font-medium">{title.split(" · ").at(-1)}</span>
+        <span className="max-w-full truncate font-medium">{props.label}</span>
         <span className={holder ? "text-muted-foreground" : "text-success"}>
           {holder ? (
             <T context="checkout picker: an open thread uses this checkout">Taken</T>
@@ -125,6 +126,7 @@ function SlotCell(props: {
 function MachineCard(props: {
   readonly environment: EnvironmentPresentation;
   readonly projects: ReadonlyArray<EnvironmentProject>;
+  readonly labels: ReadonlyMap<EnvironmentProject, string>;
   readonly holders: ReadonlyMap<string, CheckoutHolder>;
   readonly activeProjectRef: ScopedProjectRef;
   readonly locked: boolean;
@@ -146,6 +148,7 @@ function MachineCard(props: {
           <SlotCell
             key={project.id}
             project={project}
+            label={props.labels.get(project) ?? project.title}
             holder={checkoutHolderOf(props.holders, project)}
             selected={
               project.environmentId === activeProjectRef.environmentId &&
@@ -205,6 +208,8 @@ export function CheckoutSlotGrid(props: {
   );
   if (!checkouts.some((project) => isCheckoutSlot(projects, project))) return null;
 
+  const shortLabels = shortCheckoutLabels(checkouts.map((project) => project.title));
+  const labels = new Map(checkouts.map((project, index) => [project, shortLabels[index]!]));
   const environmentById = new Map(environments.map((entry) => [entry.environmentId, entry]));
   const byMachine = Map.groupBy(
     orderCheckouts(checkouts, {
@@ -238,6 +243,7 @@ export function CheckoutSlotGrid(props: {
             key={environmentId}
             environment={environment}
             projects={machineProjects}
+            labels={labels}
             holders={holders}
             activeProjectRef={activeProjectRef}
             locked={props.locked}

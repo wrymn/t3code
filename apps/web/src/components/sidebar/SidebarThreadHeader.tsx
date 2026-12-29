@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
+import { FreeSlotCount } from "./FreeSlotCount";
 import {
   activeSearchResultIndex,
   searchResultElementId,
@@ -94,6 +95,7 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
+        <FreeSlotCount />
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={

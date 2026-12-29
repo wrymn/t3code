@@ -138,6 +138,46 @@ export function checkoutHolderOf(
   return holders.get(checkoutKey(checkout.environmentId, checkout.id)) ?? null;
 }
 
+/**
+ * How many slots a new thread can take on its own, and how many of those no open thread holds. A
+ * checkout grouped on its own is only ever picked by hand, so it does not count.
+ */
+export function countFreeSlots<TProject extends SlotProject>(
+  projects: ReadonlyArray<TProject>,
+  holders: ReadonlyMap<string, CheckoutHolder>,
+  options: {
+    readonly connected: ReadonlySet<string>;
+    readonly groupKey: (project: TProject) => string;
+  },
+): { readonly free: number; readonly total: number } {
+  const slots = resolveSlotKeys(projects);
+  const groups = Map.groupBy(
+    projects.filter((project) => slots.has(checkoutKey(project.environmentId, project.id))),
+    options.groupKey,
+  );
+  const counted = [...groups.values()]
+    .filter((group) => group.length > 1)
+    .flat()
+    .filter((project) => options.connected.has(project.environmentId));
+  return {
+    free: counted.filter((project) => checkoutHolderOf(holders, project) === null).length,
+    total: counted.length,
+  };
+}
+
+/**
+ * Names for a repository's checkouts without the parts every title shares: "PC 1 - Project" and
+ * "Mac - Project" read as "PC 1" and "Mac".
+ */
+export function shortCheckoutLabels(titles: ReadonlyArray<string>): ReadonlyArray<string> {
+  const split = titles.map((title) => title.split(/\s+[-–·|]\s+/));
+  return split.map(
+    (parts, index) =>
+      parts.filter((part) => !split.every((other) => other.includes(part))).join(" ") ||
+      titles[index]!,
+  );
+}
+
 /** 0 free, 1 held by an idle thread, 2 held by a working one. */
 export function checkoutBusyness(
   holders: ReadonlyMap<string, CheckoutHolder>,

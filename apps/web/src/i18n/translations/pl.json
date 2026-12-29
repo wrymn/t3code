@@ -14012,5 +14012,6 @@
   "cf4726825a3edca0": "Otwórz ten wątek",
   "adc98b17ebff7376": ["Używaj ", ["name"], " wcześniej dla nowych wątków"],
   "8820b990cf5b962c": "RAM",
-  "002171bd4d594f59": "Zajęte"
+  "002171bd4d594f59": "Zajęte",
+  "2fcacf2ba4a5d09b": ["Wolne checkouty: ", ["free"], " z ", ["total"]]
 }
