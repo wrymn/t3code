@@ -1,4 +1,5 @@
-import { T, useGT } from "gt-react";
+import { INLINE_CODE_POSITION_PATTERN } from "@t3tools/shared/markdownLinks";
+import { useGT } from "gt-react";
 import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { toHtml } from "hast-util-to-html";
 import React, { use, useEffect, useState, type ReactNode } from "react";
@@ -18,12 +19,13 @@ import {
   syntheticFileNameForLanguageId,
 } from "../../pierre-icons";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { HighlightedCodeLines } from "./HighlightedCodeLines";
 import {
   createHighlightCacheKey,
   estimateHighlightedSize,
   extractFenceLanguage,
+  highlighterLanguageOf,
 } from "./MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -64,7 +66,7 @@ export function MarkdownCodeBlockFrame({
   return (
     <Wrapper
       dir="ltr"
-      className="chat-markdown-codeblock my-[0.65rem] text-start overflow-hidden rounded-lg border border-border/70 bg-secondary leading-snug dark:border-transparent dark:bg-input/32"
+      className="chat-markdown-codeblock my-[0.65rem] text-start overflow-clip rounded-lg border border-border/70 bg-secondary leading-snug dark:border-transparent dark:bg-input/32"
       data-language={language}
       data-wrap={wrapped ? "true" : "false"}
     >
@@ -102,10 +104,13 @@ function MarkdownCodeBlockTitleContent({
 }) {
   const gt = useGT();
   if (fenceTitle) {
+    const filePath = fenceTitle.replace(INLINE_CODE_POSITION_PATTERN, "");
     return (
       <>
-        <PierreEntryIcon pathValue={fenceTitle} kind="file" theme={theme} className="size-3.5" />
-        <span className="truncate">{fenceTitle}</span>
+        <PierreEntryIcon pathValue={filePath} kind="file" theme={theme} className="size-3.5" />
+        <span dir="ltr" className="truncate">
+          {fenceTitle}
+        </span>
       </>
     );
   }
@@ -115,19 +120,17 @@ function MarkdownCodeBlockTitleContent({
     return <span className="truncate">{language}</span>;
   }
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className="inline-flex shrink-0 rounded-sm"
-            aria-label={gt("Language: {language}", { language })}
-          />
-        }
-      >
-        <PierreEntryIcon pathValue={fileName} kind="file" theme={theme} className="size-3.5" />
-      </TooltipTrigger>
-      <TooltipPopup side="top">{language}</TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      label={language}
+      render={
+        <span
+          className="inline-flex shrink-0 rounded-sm"
+          aria-label={gt`Language: ${{ language }}`}
+        />
+      }
+    >
+      <PierreEntryIcon pathValue={fileName} kind="file" theme={theme} className="size-3.5" />
+    </SharedTooltipTrigger>
   );
 }
 
@@ -170,13 +173,13 @@ export function MarkdownCodeBlock({
   const defaultWrapped = useClientSettings((settings) => settings.wordWrap);
   const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
   const wrapped = wrapOverride ?? defaultWrapped;
-  const wrapLabel = wrapped ? gt("Disable line wrap") : gt("Wrap lines");
-  const copyLabel = copied ? gt("Copied") : gt("Copy code");
+  const wrapLabel = wrapped ? gt`Disable line wrap` : gt`Wrap lines`;
+  const copyLabel = copied ? gt`Copied` : gt`Copy code`;
   const command = code.trim();
   const canRun =
     onRunShellCommand !== undefined &&
     !isStreaming &&
-    /^(?:sh|bash|zsh|fish|shell|powershell|pwsh)$/.test(language) &&
+    /^(?:sh|bash|zsh|fish|shell|powershell|pwsh)$/i.test(language) &&
     code.endsWith("\n") &&
     command.length > 0 &&
     !command.endsWith("\\") &&
@@ -187,22 +190,20 @@ export function MarkdownCodeBlock({
   const handleCopy = () => copyToClipboard(code.endsWith("\n") ? code.slice(0, -1) : code);
 
   const copyButton = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            onClick={handleCopy}
-            aria-label={copyLabel}
-          />
-        }
-      >
-        {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-      </TooltipTrigger>
-      <TooltipPopup side="top">{copyLabel}</TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      label={copyLabel}
+      render={
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          onClick={handleCopy}
+          aria-label={copyLabel}
+        />
+      }
+    >
+      {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+    </SharedTooltipTrigger>
   );
 
   if (diagram) {
@@ -222,52 +223,51 @@ export function MarkdownCodeBlock({
       language={language}
       fenceTitle={fenceTitle}
       theme={theme}
-      wrapped={wrapped}
-      headerProps={THREAD_FIND_IGNORE_PROPS}
+      wrapped={canWrap && wrapped}
+      headerProps={{
+        ...THREAD_FIND_IGNORE_PROPS,
+        className: canWrap
+          ? "sticky top-0 z-10 bg-code in-[.messages-timeline-scroll.topbar-scroll-fade]:top-(--workspace-titlebar-scroll-fade-height)"
+          : undefined,
+      }}
       actions={
         <span
           className="flex items-center gap-0.5"
           role="toolbar"
-          aria-label={gt("Code block actions")}
+          aria-label={gt`Code block actions`}
         >
           {canWrap ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant={wrapped ? "secondary" : "ghost-muted"}
-                    size="icon-xs"
-                    aria-pressed={wrapped}
-                    onClick={() => setWrapOverride(!wrapped)}
-                    aria-label={wrapLabel}
-                  />
-                }
-              >
-                <WrapTextIcon className="size-3" />
-              </TooltipTrigger>
-              <TooltipPopup side="top">{wrapLabel}</TooltipPopup>
-            </Tooltip>
+            <SharedTooltipTrigger
+              label={wrapLabel}
+              render={
+                <Button
+                  type="button"
+                  variant={wrapped ? "secondary" : "ghost-muted"}
+                  size="icon-xs"
+                  aria-pressed={wrapped}
+                  onClick={() => setWrapOverride(!wrapped)}
+                  aria-label={wrapLabel}
+                />
+              }
+            >
+              <WrapTextIcon className="size-3" />
+            </SharedTooltipTrigger>
           ) : null}
           {canRun ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    onClick={() => onRunShellCommand(command)}
-                    aria-label={gt("Run in terminal")}
-                  />
-                }
-              >
-                <PlayIcon className="size-3" />
-              </TooltipTrigger>
-              <TooltipPopup side="top">
-                <T>Run in terminal</T>
-              </TooltipPopup>
-            </Tooltip>
+            <SharedTooltipTrigger
+              label={gt`Run in terminal`}
+              render={
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  onClick={() => onRunShellCommand(command)}
+                  aria-label={gt`Run in terminal`}
+                />
+              }
+            >
+              <PlayIcon className="size-3" />
+            </SharedTooltipTrigger>
           ) : null}
           {viewToggle}
           {copyButton}
@@ -294,7 +294,7 @@ export function SuspenseShikiCodeBlock({
 }: SuspenseShikiCodeBlockProps) {
   const [hasStreamed, setHasStreamed] = useState(isStreaming);
   if (isStreaming && !hasStreamed) setHasStreamed(true);
-  const language = extractFenceLanguage(className);
+  const language = highlighterLanguageOf(extractFenceLanguage(className));
   const cacheKey = createHighlightCacheKey(code, language, themeName);
   // Once lines are mounted individually, keep that renderer when streaming
   // finishes so switching to cached HTML cannot clear an existing selection.
@@ -345,6 +345,10 @@ function UncachedShikiCodeBlock({
     : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the incremental Shiki highlighter when it is replaced or the block unmounts
   useEffect(() => () => incrementalHighlight?.dispose(), [incrementalHighlight]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the tokenizer the last render used once the fence is closed; no dependencies, since a later code change creates another
+  useEffect(() => {
+    if (!isStreaming) incrementalHighlight?.dispose();
+  });
   const highlighted = (() => {
     const result = (() => {
       try {

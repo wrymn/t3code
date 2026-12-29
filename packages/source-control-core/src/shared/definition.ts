@@ -1,14 +1,16 @@
+import { TrimmedNonEmptyString, TrimmedString } from "@t3tools/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import type {
+  PullRequestAction,
+  PullRequestActor,
+  PullRequestReviewVerdict,
+} from "@t3tools/contracts/pullRequest";
+import { secretSetting } from "@t3tools/contracts/settings";
+import { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
 import {
-  type PullRequestAction,
-  type PullRequestReviewVerdict,
-  type RepositoryIdentity,
-  secretSetting,
-  SettingsSecretValue,
   SourceControlProviderKind,
   type SourceControlProviderInfo,
-  TrimmedNonEmptyString,
-  TrimmedString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import {
   canonicalRepositoryPath,
   normalizeGitRemoteUrl,
@@ -99,6 +101,13 @@ export type RepositorySelectorIdentity = Pick<
 export type IssueScopeIdentity = RepositorySelectorIdentity &
   Partial<Pick<RepositoryIdentity, "canonicalKey">>;
 
+/** A git-host tracker a project's issues are read from and filed in. */
+export interface IssueBinding {
+  readonly tracker: SourceControlProviderKind;
+  readonly host: string;
+  readonly scope: string;
+}
+
 /** A git remote's host, as `recognizeRemote` reads it. */
 export interface GitRemoteHost {
   /** Trimmed. */
@@ -122,8 +131,8 @@ export interface SourceControlMediaUrl {
   readonly fetchUrl: string;
   /** A file name for the media, safe to put in a path or a download. */
   readonly fileName: string;
-  /** Set when the URL alone says what the media is, as an extensionless upload can. */
-  readonly kind?: "image" | "video";
+  /** How to preview a link to this URL. An opaque upload needs a content type check. */
+  readonly kind?: "image" | "video" | "unknown";
   /** Set when the bytes behind `fetchUrl` can never change, so a client may cache them by it. */
   readonly immutable?: true;
 }
@@ -204,6 +213,11 @@ export interface SourceControlHostCredentials {
   readonly newTokenUrl: (host: string) => string;
   /** Signing in through the forge's own app instead of a token or CLI login. */
   readonly appSignIn?: SourceControlAppSignIn;
+  /**
+   * The CLI holds several logins per host and the server reads each repository as the one
+   * `hostAccountsFor` picks, so Settings can choose a login per owner and per repository.
+   */
+  readonly accountRules?: boolean;
 }
 
 /**
@@ -225,10 +239,42 @@ export const SourceControlHostName = TrimmedNonEmptyString.pipe(
   Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()),
 );
 
+/** An owner, or an `owner/name` repository, lowercased on decode: forges treat case as one. */
+const AccountRuleKey = TrimmedNonEmptyString.pipe(
+  Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()),
+);
+
 export const HostAccountChoice = Schema.Struct({
   account: Schema.optionalKey(TrimmedNonEmptyString),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** The login that reads each owner's repositories, overriding `account` for them. */
+  owners: Schema.optionalKey(Schema.Record(AccountRuleKey, TrimmedNonEmptyString)),
+  /** The login that reads one `owner/name` repository, overriding its owner's. */
+  repositories: Schema.optionalKey(Schema.Record(AccountRuleKey, TrimmedNonEmptyString)),
 });
+
+/**
+ * The logins Settings choose for a repository on a host, given as `owner/name` or just its owner,
+ * most specific first: the repository's own rule, its owner's, then the host's pinned account.
+ * None leaves the choice to the CLI; a login the CLI no longer holds gives way to the next.
+ */
+export function hostAccountsFor(
+  choice: HostAccountChoice | undefined,
+  repository: string | null | undefined,
+): ReadonlyArray<string> {
+  const key = repository?.trim().toLowerCase();
+  const owner = key?.split("/")[0];
+  const chosen = [
+    key && key.includes("/") && choice?.repositories && Object.hasOwn(choice.repositories, key)
+      ? choice.repositories[key]
+      : undefined,
+    owner && choice?.owners && Object.hasOwn(choice.owners, owner)
+      ? choice.owners[owner]
+      : undefined,
+    choice?.account,
+  ].filter((account): account is string => account !== undefined);
+  return [...new Set(chosen)];
+}
 export type HostAccountChoice = typeof HostAccountChoice.Type;
 
 /** Per-hostname settings of a host with `credentials`, keyed by lower-case hostname. */
@@ -270,7 +316,7 @@ export interface SourceControlDefinition {
   readonly repositoryPathHint: string;
   readonly publicHost: string | null;
   readonly publishDescription: string;
-  readonly publishHost: (signedInHost: string | null) => string;
+  readonly publishHost: (signedInHost: string | null) => string | null;
   readonly newRepositoryOwner: (account: string | null) => { readonly owner: string | null } | null;
   readonly defaultCloneTransport: "https" | "ssh";
   readonly changeRequestUrl: (input: ChangeRequestUrlInput) => string | null;
@@ -312,20 +358,45 @@ export interface SourceControlDefinition {
    * on a line of its own. Absent for a host with no such CLI.
    */
   readonly changeRequestCreateCommand?: RegExp;
-  readonly authorProfileUrl: (login: string, repositoryUrl: string) => string | null;
+  readonly authorProfileUrl: (
+    author: Pick<PullRequestActor, "login" | "isBot">,
+    repositoryUrl: string,
+  ) => string | null;
   /**
    * The references this host's own renderer links in plain text, such as `#12` or a commit SHA,
    * resolved against `repositoryUrl`, in the order they appear. Absent for a host whose grammar
    * T3 does not apply.
    */
-  readonly referenceAutolinks?: (
-    text: string,
-    repositoryUrl: string,
-  ) => ReadonlyArray<ReferenceAutolink>;
+  readonly referenceAutolinks?: {
+    (text: string, repositoryUrl: string): ReadonlyArray<ReferenceAutolink>;
+    /** Must match any text containing a reference. Word boundaries miss Markdown like `_abc1234_`. */
+    readonly candidate?: RegExp;
+  };
   /** True when the host renders a single newline in change request text as a line break. */
   readonly hardLineBreaks?: boolean;
+  /** True when the host renders GitHub's `:alias:` emoji in change request text. */
+  readonly githubEmoji?: boolean;
+  /**
+   * What the host lets a writer add inside a link to choose how it reads, as GitLab's
+   * `/-/issues/12+` shows the title. The address does not open until it is removed.
+   * Matches from the start of the link; the first group is what stays before the removed part.
+   */
+  readonly referenceFormat?: RegExp;
+  /**
+   * True for a root-relative path in change request text that the host resolves against the
+   * repository's web URL rather than its origin.
+   */
+  readonly isRepositoryRelativePath?: (path: string) => boolean;
+  /**
+   * True when the host leaves a `../` link in change request or issue text as written, so it
+   * resolves against the page's own URL.
+   */
+  readonly pageRelativeLinks?: boolean;
+  /** True when activity alone cannot reliably tell whether the viewer has approved. */
+  readonly omitsReviewVerdicts?: boolean;
   /** Where the host lists a change request's checks. Absent means the change request's own page. */
   readonly changeRequestChecksUrl?: (changeRequestUrl: string) => string;
+  readonly changeRequestArtifactsUrl?: (changeRequestUrl: string) => string | null;
   /**
    * The actions a server too old to report `capabilities.actions` could still take on this host's
    * change requests. Absent means none.
@@ -376,9 +447,10 @@ export interface SourceControlDefinition {
   readonly repositoryKeyFromRemote?: (key: string) => string | null;
   /**
    * For a host with more than one spelling of a repository key: the one every spelling compares
-   * equal under. Null when the key is not this host's.
+   * equal under. Null when the key is not this host's. `known` is set when the caller already knows
+   * this host serves the repository.
    */
-  readonly canonicalRepositoryKey?: (key: string) => string | null;
+  readonly canonicalRepositoryKey?: (key: string, known?: boolean) => string | null;
   /**
    * Null when `url` is not media this host keeps behind a credential. A client cannot load such
    * media itself, so it asks the server, whose driver for this host fetches it.
@@ -560,14 +632,32 @@ export function isChangeRequestInProjectRepository(
   );
 }
 
-const SCP_REMOTE = /^[a-zA-Z0-9._-]+@([^:/]+):/;
+function hasBracketedHost(text: string): boolean {
+  const atBracket = text.indexOf("@[");
+  const hostStart = atBracket >= 0 ? atBracket + 1 : 0;
+  return text.startsWith("[", hostStart) && text.includes("]", hostStart + 1);
+}
+
+// Follows Git's connect.c split (brackets on remote and host part) and ssh's last-"@" split.
+function scpRemoteHost(remote: string): string | null {
+  const colon = remote.indexOf(":");
+  if (colon < 0 || remote.includes("://")) return null;
+  const slash = remote.indexOf("/");
+  if (slash >= 0 && slash < colon) return null;
+  const userHost = remote.slice(0, colon);
+  if (hasBracketedHost(remote) || hasBracketedHost(userHost)) return null;
+  if (userHost.startsWith("-") || remote.startsWith("-", colon + 1)) return null;
+  const at = userHost.lastIndexOf("@");
+  const host = at > 0 ? userHost.slice(at + 1) : "";
+  return host.trim().length > 0 ? host : null;
+}
 
 /** Null when the remote names no host, such as a local path. */
 export function parseGitRemoteHost(remoteUrl: string): GitRemoteHost | null {
   const trimmed = remoteUrl.trim();
   if (trimmed.length === 0) return null;
   let host: string;
-  const scpHost = SCP_REMOTE.exec(trimmed)?.[1] ?? userlessScpRemoteHost(trimmed);
+  const scpHost = scpRemoteHost(trimmed) ?? userlessScpRemoteHost(trimmed);
   if (scpHost) {
     host = scpHost.toLowerCase();
   } else {
@@ -688,8 +778,11 @@ export interface SourceControlDefinitionRegistry {
   readonly hostLabelForChangeRequestUrl: (url: string) => string;
   readonly isSameChangeRequest: (left: string, right: string) => boolean;
   readonly changeRequestUrlFromReferenceAutolink: (url: string) => string | null;
-  /** The repository a page URL copied from a browser is in, such as a branch or file view. */
-  readonly repositoryUrlFromPage: (url: string) => string | null;
+  /**
+   * The repository a page URL copied from a browser is in, such as a branch or file view. `kind` is
+   * the host known to serve the URL, for a server whose name does not say.
+   */
+  readonly repositoryUrlFromPage: (url: string, kind?: SourceControlProviderKind) => string | null;
   /**
    * The host a remote is on, from the first definition in recognition order that claims it, or an
    * unknown host. Null when the remote names no host.
@@ -705,6 +798,13 @@ export interface SourceControlDefinitionRegistry {
   ) => string | null;
   /** Where the project's issues live: the host's `issueScope`, else its repository. */
   readonly issueScope: (identity: IssueScopeIdentity | null | undefined) => string | null;
+  /**
+   * Every repository whose issues are the project's own: its primary one, then the fork its
+   * `origin` remote names when that is on the same host. Empty for a project with no host.
+   */
+  readonly issueBindings: (
+    identity: RepositoryIdentity | null | undefined,
+  ) => ReadonlyArray<IssueBinding>;
   readonly changeRequestHost: <const Kind extends string | undefined>(
     identity: ChangeRequestHostIdentity,
     kind: Kind,
@@ -783,6 +883,50 @@ export function makeSourceControlDefinitionRegistry(
     }
     return null;
   };
+  const issueScope = (identity: IssueScopeIdentity | null | undefined) => {
+    const scopeOf =
+      identity?.provider === undefined ? undefined : byKind.get(identity.provider)?.issueScope;
+    return scopeOf === undefined || identity == null
+      ? repositorySelector(identity)
+      : scopeOf(identity);
+  };
+  const changeRequestHost = <const Kind extends string | undefined>(
+    identity: ChangeRequestHostIdentity,
+    kind: Kind,
+  ): string | Kind =>
+    (kind === undefined ? undefined : byKind.get(kind)?.changeRequestHost?.(identity)) ??
+    projectChangeRequestHost(identity, kind);
+  const issueBindings = (identity: RepositoryIdentity | null | undefined) => {
+    const tracker = identity?.provider;
+    if (!identity || tracker === undefined || tracker === "unknown") return [];
+    const scope = issueScope(identity);
+    if (scope === null) return [];
+    const host = changeRequestHost(identity, tracker);
+    const primary = { tracker, host, scope };
+    const origin = identity.origin;
+    // The origin keeps no provider or web URL, so it is read only on the primary's server. Keys
+    // drop schemes and ports, so an HTTP origin must match the primary's remote, its web address
+    // when the remote is SSH, else the issue host.
+    const originUrl = origin?.remoteUrl === undefined ? null : httpUrl(origin.remoteUrl);
+    const primaryUrl =
+      (identity.locator?.remoteUrl === undefined ? null : httpUrl(identity.locator.remoteUrl)) ??
+      (identity.webUrl === undefined ? null : httpUrl(identity.webUrl));
+    if (
+      origin === undefined ||
+      projectChangeRequestHost(origin, undefined) !==
+        projectChangeRequestHost(identity, undefined) ||
+      (originUrl !== null &&
+        (primaryUrl === null ? originUrl.host !== host : originUrl.origin !== primaryUrl.origin))
+    )
+      return [primary];
+    const originScope = issueScope({
+      provider: tracker,
+      canonicalKey: origin.canonicalKey,
+      displayName: origin.displayName ?? origin.canonicalKey.split("/").slice(1).join("/"),
+    });
+    if (originScope === null || originScope.toLowerCase() === scope.toLowerCase()) return [primary];
+    return [primary, { tracker, host, scope: originScope }];
+  };
   return {
     definitions,
     get: (kind) =>
@@ -845,12 +989,14 @@ export function makeSourceControlDefinitionRegistry(
       }
       return null;
     },
-    repositoryUrlFromPage: (value) => {
+    repositoryUrlFromPage: (value, kind) => {
       const url = httpUrl(value);
       if (url === null) return null;
       // A recognized host's paths are its own, so another host's any-host route never rewrites them.
       const remote = parseGitRemoteHost(value);
-      const owner = remote === null ? undefined : remoteOwner(remote);
+      const owner =
+        (remote === null ? undefined : remoteOwner(remote)) ??
+        (kind === undefined ? undefined : byKind.get(kind));
       if (owner) return owner.repositoryUrlFromPage?.(url, true) ?? null;
       // Elsewhere a path ending in `.git` is already a clone URL, whatever routes it contains.
       if (url.pathname.replace(/\/$/u, "").endsWith(".git")) return null;
@@ -885,16 +1031,9 @@ export function makeSourceControlDefinitionRegistry(
     canonicalRepositoryKey: (key) => repositoryKeyOwner(key)?.canonical ?? canonicalKeyPath(key),
     findByRepositoryKey: (key) => repositoryKeyOwner(key)?.definition,
     repositorySelector,
-    issueScope: (identity) => {
-      const issueScope =
-        identity?.provider === undefined ? undefined : byKind.get(identity.provider)?.issueScope;
-      return issueScope === undefined || identity == null
-        ? repositorySelector(identity)
-        : issueScope(identity);
-    },
-    changeRequestHost: (identity, kind) =>
-      (kind === undefined ? undefined : byKind.get(kind)?.changeRequestHost?.(identity)) ??
-      projectChangeRequestHost(identity, kind),
+    issueScope,
+    issueBindings,
+    changeRequestHost,
     mediaUrl: (value) => {
       const url = httpUrl(value);
       if (url === null) return null;

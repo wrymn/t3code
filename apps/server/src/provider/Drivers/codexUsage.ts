@@ -1,4 +1,7 @@
-import type { CodexSettings } from "@t3tools/contracts";
+import { ServerConfig } from "../../config.ts";
+import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
+import type { CodexSettings } from "@t3tools/contracts/settings";
+import type { UsageTokenTotals } from "@t3tools/contracts/usage";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -10,7 +13,6 @@ import {
   type UsageRecord,
   type UsageSpeed,
 } from "@t3tools/provider-core/server/usage";
-import type { UsageTokenTotals } from "@t3tools/contracts";
 
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import { resolveCodexHomeLayout } from "./CodexHomeLayout.ts";
@@ -148,6 +150,9 @@ export const CodexScanState = Schema.Struct({
   ),
   requestLedgerActive: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
   malformedRecords: Schema.mutableKey(TokenCount),
+  malformedRecordTimestamps: Schema.mutableKey(
+    Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Finite))),
+  ),
   sawSessionMeta: Schema.mutableKey(Schema.Boolean),
   modelProvider: Schema.mutableKey(Schema.String),
   turnId: Schema.mutableKey(Schema.String),
@@ -302,9 +307,12 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
   const timestampMs = parseTimestampMs(record["timestamp"]);
   if (timestampMs === null || state.model.length === 0) return [];
 
-  const last = readCodexTokenUsage(infoRecord["last_token_usage"]);
+  const rawLast = infoRecord["last_token_usage"];
   const rawCumulative = infoRecord["total_token_usage"];
   const hasCumulative = rawCumulative !== undefined && rawCumulative !== null;
+  // An event without counters reports no usage, so nothing was skipped.
+  if ((rawLast === undefined || rawLast === null) && !hasCumulative) return [];
+  const last = readCodexTokenUsage(rawLast);
   const cumulative = hasCumulative ? readCodexTokenUsage(rawCumulative) : null;
 
   if (isForkCopy(state, timestampMs)) {
@@ -328,10 +336,16 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
   const previous = state.lastCumulativeUsage;
   const latestCumulativeAtMs = state.latestCumulativeAtMs;
   const pending = state.unreportedRequests;
+  const unchangedCumulative =
+    cumulative !== null &&
+    previous !== null &&
+    CODEX_USAGE_FIELDS.every((key) => cumulative[key] === previous[key]);
   // A valid snapshot remains the next baseline even when its paired request is malformed.
   if (cumulative !== null) rebaseCodexUsage(state, cumulative, timestampMs);
+  // Codex repeats a snapshot on rate-limit refreshes; it still does not report the pending requests.
+  if (unchangedCumulative && pending !== undefined) state.unreportedRequests = pending;
   if (last === null || (hasCumulative && cumulative === null)) {
-    state.malformedRecords += 1;
+    noteMalformedRecord(state, timestampMs);
     return [];
   }
 
@@ -342,16 +356,10 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
     return [];
   }
 
-  if (
-    cumulative !== null &&
-    previous !== null &&
-    CODEX_USAGE_FIELDS.every((key) => cumulative[key] === previous[key])
-  ) {
-    return [];
-  }
+  if (unchangedCumulative) return [];
 
   if (last.total_tokens !== last.input_tokens + last.output_tokens) {
-    state.malformedRecords += 1;
+    noteMalformedRecord(state, timestampMs);
     return [];
   }
 
@@ -364,6 +372,7 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
     // Only the same event is a replay; a later request can restart with identical counters.
     if (restarted && sequenceStart === state.sequenceStartSignature) {
       state.lastCumulativeUsage = previous;
+      if (pending !== undefined) state.unreportedRequests = pending;
       // The retained baseline keeps its own age; one of unknown age must not take the replay's.
       if (latestCumulativeAtMs === undefined) delete state.latestCumulativeAtMs;
       return [];
@@ -397,12 +406,12 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
           state.lastCumulativeUsage = previous;
           if (pending !== undefined) state.unreportedRequests = pending;
         }
-        state.malformedRecords += 1;
+        noteMalformedRecord(state, timestampMs);
         return [];
       }
       unreported = bridged;
     } else if (!restarted && rewound) {
-      state.malformedRecords += discardedRequests(pending, last);
+      noteMalformedRecord(state, timestampMs, discardedRequests(pending, last));
     }
     if (restarted) state.sequenceStartSignature = sequenceStart;
   } else {
@@ -410,7 +419,7 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
     // Advance expected totals for billed legacy requests so a cumulative re-emission is stale.
     const advanced = advanceCodexUsage(previous, last);
     if (advanced === null) {
-      state.malformedRecords += 1;
+      noteMalformedRecord(state, timestampMs);
       return [];
     }
     state.lastCumulativeUsage = advanced;
@@ -422,6 +431,12 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
     ...unreported.map((request) => codexRequestRecord(state, request.usage, request)),
     codexRequestRecord(state, last, codexAttribution(state, timestampMs)),
   ];
+}
+
+function noteMalformedRecord(state: CodexScanState, timestampMs: number, count = 1) {
+  state.malformedRecords += count;
+  const timestamps = (state.malformedRecordTimestamps ??= []);
+  for (let index = 0; index < count; index++) timestamps.push(timestampMs);
 }
 
 function codexAttribution(state: CodexScanState, timestampMs: number): CodexRequestAttribution {
@@ -509,14 +524,14 @@ export const codexUsageFormat: TranscriptUsageFormat<CodexScanState> = {
   parseLine: parseCodexLine,
   parseProjected: parseCodexRecord,
   state: { initial: initialCodexScanState, schema: CodexScanState },
-  readMalformedRecords: (state) => state.malformedRecords,
+  readMalformedRecords: (state) => state.malformedRecordTimestamps ?? [],
   // A rollout that moved after it was read leaves a copy in both places.
   sharedSessionsAcrossFiles: true,
 };
 
 export const codexUsageReader: ProviderUsageReader<
   CodexSettings,
-  Path.Path | CodexUsageHistory.CodexUsageHistory
+  Path.Path | CodexUsageHistory.CodexUsageHistory | ServerConfig
 > = {
   kind: "transcripts",
   provider: "codex",
@@ -548,7 +563,11 @@ export const codexUsageReader: ProviderUsageReader<
     }
     return speeds;
   }),
-  directories: Effect.fn("codexUsageReader.directories")(function* ({ config, environment }) {
+  directories: Effect.fn("codexUsageReader.directories")(function* ({
+    instanceId,
+    config,
+    environment,
+  }) {
     if (config === undefined) return [];
     const path = yield* Path.Path;
     const environmentHome = environment.CODEX_HOME?.trim();
@@ -557,6 +576,16 @@ export const codexUsageReader: ProviderUsageReader<
         ? { ...config, homePath: environmentHome }
         : config,
     );
-    return [{ dir: path.resolve(layout.sharedHomePath, "sessions") }];
+    const sessionsDir = path.resolve(layout.sharedHomePath, "sessions");
+    return [
+      {
+        dir: sessionsDir,
+        transcriptDirs: [
+          sessionsDir,
+          path.resolve(layout.sharedHomePath, "archived_sessions"),
+          CodexSampleUsage.instanceDirectory(path, (yield* ServerConfig).stateDir, instanceId),
+        ],
+      },
+    ];
   }),
 };
