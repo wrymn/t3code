@@ -11,11 +11,14 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf, type ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
+import type {
+  HostPressureLevel,
+  HostResourcesSnapshot,
+} from "@t3tools/contracts/resourceTelemetry";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { useSyncExternalStore } from "react";
 
 import type { DraftId } from "../composerDraftStore";
@@ -36,7 +39,7 @@ import {
 import { environmentHostPressureAtom } from "../state/presentation";
 import { serverEnvironment } from "../state/server";
 import type { EnvironmentOption } from "./BranchToolbar.logic";
-import { UsageRow } from "./chat/ThreadDetailsUsage";
+import { UsageRow, type UsageTone } from "./chat/ThreadDetailsUsage";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
@@ -44,7 +47,10 @@ const IDLE_ATOM = Atom.make(AsyncResult.initial<HostResourcesSnapshot, never>())
   Atom.withLabel("checkout-slot-grid:idle"),
 );
 
-function MachineMemory({ environmentId }: { readonly environmentId: EnvironmentId }) {
+const toneOf = (level: HostPressureLevel | undefined): UsageTone =>
+  level === "severe" ? "error" : level === "elevated" ? "warning" : null;
+
+function MachineLoad({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const view = useOwnerWindow();
   const inView = useSyncExternalStore(
@@ -56,21 +62,53 @@ function MachineMemory({ environmentId }: { readonly environmentId: EnvironmentI
   );
   const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
     pressures.get(environmentId),
-  )?.memory;
-  const total = result._tag === "Success" ? result.value.totalMemoryBytes : 0;
-  const used = result._tag === "Success" ? total - result.value.availableMemoryBytes : 0;
-  const percent = total > 0 ? percentOf(used / total) : null;
+  );
+  const snapshot = result._tag === "Success" ? result.value : null;
+  const cpuPercent =
+    snapshot === null || snapshot.cpuUtilization === null
+      ? null
+      : percentOf(snapshot.cpuUtilization);
+  const cpuTone = toneOf(pressure?.cpu);
+  const totalMemory = snapshot?.totalMemoryBytes ?? 0;
+  const usedMemory = snapshot === null ? 0 : totalMemory - snapshot.availableMemoryBytes;
+  const memoryPercent = totalMemory > 0 ? percentOf(usedMemory / totalMemory) : null;
   return (
-    <div className="-mx-1.5 grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-2 text-xs">
+    <div className="grid grid-cols-2 gap-x-2 text-xs">
       <UsageRow
-        label={gt({ context: "machine memory use" })`RAM`}
-        fill={percent}
-        tone={pressure === "severe" ? "error" : pressure === "elevated" ? "warning" : null}
+        stacked
+        label={gt({ context: "machine load row label" })`CPU`}
+        fill={cpuPercent ?? 0}
+        tone={cpuTone}
         muted
-        value={percent === null ? "–" : `${percent}%`}
+        value={cpuPercent === null ? "–" : `${cpuPercent}%`}
         tooltip={
           <span className="text-foreground">
-            {percent === null ? gt`Unavailable` : `${formatBytes(used)} / ${formatBytes(total)}`}
+            {snapshot === null || cpuPercent === null
+              ? gt`Unavailable`
+              : cpuTone === null
+                ? gt`${plural(
+                    { count: snapshot.cpuCount },
+                    {
+                      one: part`${{ count: snapshot.cpuCount }} CPU`,
+                      other: part`${{ count: snapshot.cpuCount }} CPUs`,
+                    },
+                  )}`
+                : gt`Some tasks are waiting for a free CPU.`}
+          </span>
+        }
+      />
+      <UsageRow
+        stacked
+        label={gt({ context: "machine memory use" })`RAM`}
+        fill={memoryPercent ?? 0}
+        tone={toneOf(pressure?.memory)}
+        muted
+        value={memoryPercent === null ? "–" : `${memoryPercent}%`}
+        tooltip={
+          <span className="text-foreground">
+            {memoryPercent === null
+              ? gt`Unavailable`
+              : `${formatBytes(usedMemory)} / ${formatBytes(totalMemory)}`}
           </span>
         }
       />
@@ -144,7 +182,7 @@ function MachineCard(props: {
         <span className="truncate">{environment.label}</span>
       </div>
       {connected ? (
-        <MachineMemory environmentId={environment.environmentId} />
+        <MachineLoad environmentId={environment.environmentId} />
       ) : (
         <span className="px-1 text-muted-foreground text-xs">
           <T>Offline</T>
@@ -171,8 +209,8 @@ function MachineCard(props: {
 }
 
 /**
- * On a new thread, every machine's slots for the draft's repository: who holds each, and how full
- * the machine's memory is. Renders nothing for a repository without slots. Picking a slot moves
+ * On a new thread, every machine's slots for the draft's repository: who holds each, and how busy
+ * the machine's CPU and memory are. Renders nothing for a repository without slots. Picking a slot moves
  * the draft there; sending into a held one still asks.
  */
 export function CheckoutSlotGrid(props: {
