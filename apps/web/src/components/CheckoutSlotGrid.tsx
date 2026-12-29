@@ -61,7 +61,7 @@ function MachineMemory({ environmentId }: { readonly environmentId: EnvironmentI
   const used = result._tag === "Success" ? total - result.value.availableMemoryBytes : 0;
   const percent = total > 0 ? percentOf(used / total) : null;
   return (
-    <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-2 text-xs">
+    <div className="-mx-1.5 grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-2 text-xs">
       <UsageRow
         label={gt({ context: "machine memory use" })`RAM`}
         fill={percent}
@@ -98,13 +98,13 @@ function SlotCell(props: {
             disabled={props.disabled}
             onClick={props.onPick}
             className={cn(
-              "flex min-w-0 flex-col items-center rounded-lg border px-1 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-              holder ? "bg-muted/60 hover:bg-muted" : "bg-success/10 hover:bg-success/20",
+              "flex min-w-0 cursor-pointer flex-col items-center rounded-lg border px-1 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+              holder ? "hover:bg-foreground/8" : "bg-success/10 hover:bg-success/25",
               props.selected
-                ? "border-foreground/50"
+                ? "border-primary ring-1 ring-primary ring-inset"
                 : holder
-                  ? "border-border"
-                  : "border-success/30",
+                  ? "border-foreground/20 hover:border-foreground/40"
+                  : "border-success/30 hover:border-success/70",
             )}
           />
         }
@@ -143,6 +143,13 @@ function MachineCard(props: {
         />
         <span className="truncate">{environment.label}</span>
       </div>
+      {connected ? (
+        <MachineMemory environmentId={environment.environmentId} />
+      ) : (
+        <span className="px-1 text-muted-foreground text-xs">
+          <T>Offline</T>
+        </span>
+      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1">
         {props.projects.map((project) => (
           <SlotCell
@@ -159,13 +166,6 @@ function MachineCard(props: {
           />
         ))}
       </div>
-      {connected ? (
-        <MachineMemory environmentId={environment.environmentId} />
-      ) : (
-        <span className="px-2.5 text-muted-foreground text-xs">
-          <T>Offline</T>
-        </span>
-      )}
     </div>
   );
 }
