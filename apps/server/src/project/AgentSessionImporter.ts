@@ -643,10 +643,12 @@ const make = Effect.gen(function* () {
     });
     // The registry admits this open against sign-in changes, like any other open.
     const adapter = yield* registry.get(thread.modelSelection.instanceId);
+    const cwd = thread.worktreePath ?? input.workspaceRoot;
     // The agent starts for real, so it needs the account chosen for the repository, as a turn does.
     const { environment } = yield* runtimePolicy.resolve({
       thread,
       modelSelection: thread.modelSelection,
+      cwd,
     });
     const snapshot = yield* adapter
       .openSession({
@@ -656,7 +658,7 @@ const make = Effect.gen(function* () {
         runtimePolicy: {
           runtimeMode: thread.runtimeMode,
           interactionMode: thread.interactionMode,
-          cwd: thread.worktreePath ?? input.workspaceRoot,
+          cwd,
           ...(environment === undefined ? {} : { environment }),
         },
         initialNativeThreadId: nativeThreadId,

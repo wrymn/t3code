@@ -1,5 +1,5 @@
-import type {
-  AgentEnvironmentOptions,
+import {
+  type AgentEnvironmentOptions,
   SourceControlAccountUnavailableError,
 } from "@t3tools/source-control-core/server/driver";
 import { GitCommandError } from "@t3tools/contracts/git";
@@ -9,7 +9,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -25,7 +27,7 @@ export class AgentSourceControlEnvironment extends Context.Service<
     /** Fails when the account Settings chose for the repository there cannot act. */
     readonly forCheckout: (
       cwd: string,
-      options?: Pick<AgentEnvironmentOptions, "ownToken" | "ignored"> & {
+      options?: Pick<AgentEnvironmentOptions, "variables" | "ignored"> & {
         /** Everywhere a push goes, for rules those repositories have. */
         readonly pushUrls?: ReadonlyArray<string>;
       },
@@ -34,6 +36,19 @@ export class AgentSourceControlEnvironment extends Context.Service<
 >()("t3/sourceControl/AgentSourceControlEnvironment") {}
 
 const NONE: Environment = {};
+
+const isAccountUnavailable = Schema.is(SourceControlAccountUnavailableError);
+
+/** The account refusal behind an adapter's error, which says what to do where the error does not. */
+export function accountRefusalIn(error: unknown): SourceControlAccountUnavailableError | undefined {
+  let current = error;
+  for (let depth = 0; depth < 8 && Predicate.isObject(current); depth += 1) {
+    if (isAccountUnavailable(current)) return current;
+    const { cause, payload }: { cause?: unknown; payload?: unknown } = current;
+    current = cause ?? payload;
+  }
+  return undefined;
+}
 
 /** The repository a push URL names, if its host belongs to a known forge. */
 function repositoryAt(url: string) {

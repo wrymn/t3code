@@ -113,8 +113,8 @@ export interface AgentEnvironmentOptions {
     { readonly host: string; readonly repository: string } | null,
     Error
   >;
-  /** The provider instance sets its own token, which only an owner or repository rule replaces. */
-  readonly ownToken?: boolean;
+  /** The provider instance's own variables, which the agent starts with over the server's. */
+  readonly variables?: Readonly<Record<string, string>>;
   /** Whether the agent starts without these variables, so a rule's account cannot reach it. */
   readonly ignored?: Effect.Effect<boolean> | undefined;
 }

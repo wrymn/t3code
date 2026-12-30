@@ -10140,8 +10140,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           });
         // Codex can continue an active goal as soon as a thread loads, so its shells need the
         // repository's account by then.
-        const loadPolicy = (policy: ProviderAdapter.ProviderAdapterLoadPolicy | undefined) =>
-          policy ??
+        const loadPolicy = (
+          policy: ProviderAdapter.ProviderAdapterLoadPolicy | undefined,
+          cwd: string | undefined,
+        ) =>
+          policy?.(cwd) ??
           Effect.fail(
             new ProviderAdapter.ProviderAdapterProtocolError({
               driver: CODEX_PROVIDER,
@@ -10166,48 +10169,40 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         ) =>
           request.pipe(
             Effect.catchIf(isCodexThreadNotFoundError, () =>
-              Effect.all([
+              Effect.gen(function* () {
                 // Codex resumes in the thread's saved cwd, whose project config can add servers.
-                readCodexThreadHistoryMetadata(client.raw, threadId).pipe(
-                  Effect.map(({ cwd }) => cwd),
-                  Effect.orElseSucceed(() => undefined),
+                const { cwd } = yield* readCodexThreadHistoryMetadata(client.raw, threadId).pipe(
+                  Effect.orElseSucceed(() => ({ cwd: undefined })),
                   withAppServerDeadline("thread/read"),
-                  Effect.flatMap((cwd) =>
-                    readMcpServerNames(cwd).pipe(
-                      Effect.flatMap((names) =>
-                        Effect.all([
-                          readThreadMcpSession(providerThread.appThreadId, cwd, names),
-                          Effect.succeed(names),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-                backgroundCompactionEnabled,
-                loadPolicy(runtimePolicy),
-              ]).pipe(
-                Effect.flatMap(([[mcpSession, mcpServerNames], backgroundCompaction, policy]) =>
-                  resumeNativeThread(
-                    threadId,
-                    mcpServerNames,
-                    mcpSession,
-                    {
-                      excludeTurns: true,
-                      ...codexThreadRuntimeParams({
-                        backgroundCompaction,
-                        lateBackgroundCompaction: supportsCompactionThreshold,
-                        mcpToolRefresh: supportsMcpToolRefresh,
-                        threadId: providerThread.appThreadId,
-                        mcpSession,
-                        mcpServerNames,
-                        environment: policy.environment,
-                      }),
-                    },
-                    policy,
-                  ),
-                ),
-                Effect.andThen(request),
-              ),
+                );
+                const policy = yield* loadPolicy(runtimePolicy, cwd);
+                const mcpServerNames = yield* readMcpServerNames(cwd);
+                const mcpSession = yield* readThreadMcpSession(
+                  providerThread.appThreadId,
+                  cwd,
+                  mcpServerNames,
+                );
+                yield* resumeNativeThread(
+                  threadId,
+                  mcpServerNames,
+                  mcpSession,
+                  {
+                    excludeTurns: true,
+                    // Never load in a directory other than the one the account was chosen for.
+                    ...(cwd === undefined && policy.cwd != null ? { cwd: policy.cwd } : {}),
+                    ...codexThreadRuntimeParams({
+                      backgroundCompaction: yield* backgroundCompactionEnabled,
+                      lateBackgroundCompaction: supportsCompactionThreshold,
+                      mcpToolRefresh: supportsMcpToolRefresh,
+                      threadId: providerThread.appThreadId,
+                      mcpSession,
+                      mcpServerNames,
+                      environment: policy.environment,
+                    }),
+                  },
+                  policy,
+                );
+              }).pipe(Effect.andThen(request)),
             ),
           );
         const mcpApps: ProviderAdapter.ProviderAdapterMcpApps = {
@@ -11884,7 +11879,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               // thread/revert requires the thread loaded in this app-server; resume after restart or idle release.
               // Like withLoadedThread, resume with the thread's saved model and cwd, not the session's.
               if (!loaded) {
-                const policy = yield* loadPolicy(threadInput.runtimePolicy);
+                const policy = yield* loadPolicy(threadInput.runtimePolicy, cwd);
                 const mcpServerNames = yield* readMcpServerNames(cwd);
                 const asyncCompaction = yield* backgroundCompactionEnabled;
                 const mcpSession = yield* readThreadMcpSession(
@@ -11898,6 +11893,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   mcpSession,
                   {
                     excludeTurns: true,
+                    ...(cwd === undefined && policy.cwd != null ? { cwd: policy.cwd } : {}),
                     ...codexThreadRuntimeParams({
                       backgroundCompaction: asyncCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,

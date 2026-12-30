@@ -67,6 +67,7 @@ import {
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
+import { accountRefusalIn } from "../../sourceControl/AgentSourceControlEnvironment.ts";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
@@ -6394,6 +6395,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
   it.effect("resumes an unloaded native thread and retries an MCP resource read", () =>
     Effect.gen(function* () {
       let readCalls = 0;
+      let unreadable = false;
       const { harness, thread, controller } = yield* openCodexHarness({
         scenario: "mcp-resource-recovery",
         client: {
@@ -6412,6 +6414,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
               return Effect.succeed(mcpResourceResult);
             }
             if (method === "thread/read") {
+              if (unreadable) return Effect.fail(codexRpcError(method, -32600, "unreadable"));
               return Effect.succeed({
                 thread: {
                   id: (params as { readonly threadId: string }).threadId,
@@ -6430,23 +6433,30 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
           uri: MCP_APP_RESOURCE,
           ...(runtimePolicy === undefined ? {} : { runtimePolicy }),
         });
-      const resumeOf = () => controller.requests().find((r) => r.method === "thread/resume");
+      const resumeOf = () => controller.requests().findLast((r) => r.method === "thread/resume");
       // Loading can start the agent, so nothing loads while the repository's account cannot act.
       const signedOut = new SourceControlAccountUnavailableError({ detail: "work is signed out." });
-      for (const refused of [read(), read(Effect.fail(signedOut))]) {
+      for (const refused of [read(), read(() => Effect.fail(signedOut))]) {
         readCalls = 0;
         yield* Effect.flip(refused);
         assert.isUndefined(resumeOf());
       }
       readCalls = 0;
-      const result = yield* read(
-        Effect.succeed({
-          cwd: "/elsewhere",
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          environment: { GH_TOKEN: Redacted.make("work-token") },
-        }),
-      );
+      const error = yield* Effect.flip(read(() => Effect.fail(signedOut)));
+      assert.equal(accountRefusalIn(error), signedOut);
+      const cwds: Array<string | undefined> = [];
+      const policyFor = (cwd: string | undefined) =>
+        Effect.sync(() => {
+          cwds.push(cwd);
+          return {
+            cwd: cwd ?? "/thread-project",
+            runtimeMode: "full-access" as const,
+            interactionMode: "default" as const,
+            environment: { GH_TOKEN: Redacted.make("work-token") },
+          };
+        });
+      readCalls = 0;
+      const result = yield* read(policyFor);
       assert.deepEqual(result, mcpResourceResult);
       const resumeReq = resumeOf();
       assert.nestedPropertyVal(
@@ -6458,6 +6468,13 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
       assert.ok(!Predicate.hasProperty(resumeReq?.params, "model"));
       const lastConfigRead = controller.requests().findLast((r) => r.method === "config/read");
       assert.deepEqual(lastConfigRead?.params, { cwd: "/weather-project", includeLayers: false });
+
+      // Without the saved directory, it loads in the one the account was chosen for.
+      unreadable = true;
+      readCalls = 0;
+      yield* read(policyFor);
+      assert.deepEqual(cwds, ["/weather-project", undefined]);
+      assert.propertyVal(resumeOf()?.params, "cwd", "/thread-project");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

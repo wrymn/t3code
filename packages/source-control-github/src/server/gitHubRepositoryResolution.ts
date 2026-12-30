@@ -22,6 +22,17 @@ export function parseFetchRemotes(
     .map((match) => ({ name: match[1]!, url: match[2]! }));
 }
 
+/** Every GitHub repository `git remote -v` fetches from or pushes to. */
+export function parseGitHubRemotes(remotes: string): ReadonlyArray<GitHubRepositoryLocator> {
+  return remotes.split("\n").flatMap((line) => {
+    const url = line.trim().split(/\s+/u)[1];
+    const host = url === undefined ? null : gitHubApiHostForRemote(url);
+    if (url === undefined || host === null) return [];
+    const [owner, name, ...rest] = normalizeGitRemoteUrl(url).split("/").slice(1);
+    return owner && name && rest.length === 0 ? [{ host, owner, name }] : [];
+  });
+}
+
 /** gh priority: marked default, upstream/github/origin, sole remote. Null if ambiguous. */
 export function selectGitHubBaseRepository(input: {
   readonly remotes: string;

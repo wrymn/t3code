@@ -100,10 +100,13 @@ export function savedTokenRefusedDetail(host: string): string {
 
 export class GitHubCliMissingError extends Schema.TaggedError<GitHubCliMissingError>()(
   "GitHubCliMissingError",
-  { host: Schema.String },
+  { host: Schema.String, account: Schema.optional(Schema.String) },
 ) {
   override get message(): string {
-    return missingCredentialMessage(this.host);
+    // GH_TOKEN cannot stand in for a chosen account.
+    return this.account === undefined
+      ? missingCredentialMessage(this.host)
+      : `No GitHub credential for ${this.account} on ${this.host}: install the GitHub CLI and run \`gh auth login --hostname ${this.host}\` for that account, or pick another in Settings → Source control & issues.`;
   }
 
   get userFacingDetail(): string {
@@ -298,7 +301,7 @@ export const make = Effect.gen(function* () {
           error._tag === "VcsProcessSpawnError" &&
           error.cause instanceof PlatformError.PlatformError &&
           error.cause.reason._tag === "NotFound"
-            ? new GitHubCliMissingError({ host })
+            ? new GitHubCliMissingError({ host, ...(account === undefined ? {} : { account }) })
             : error._tag === "VcsProcessTimeoutError"
               ? new GitHubCliTimeoutError({ host, timeoutMs: error.timeoutMs, cause: error })
               : new GitHubCliFailedError({ host, cause: error }),

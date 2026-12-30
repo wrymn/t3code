@@ -412,9 +412,9 @@ function fromGitHubApiError(
   switch (error._tag) {
     case "GitHubCliMissingError":
       return failure(
-        GitHubCredentials.isGitHubDotCom(error.host)
+        error.account === undefined && GitHubCredentials.isGitHubDotCom(error.host)
           ? "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
-          : GitHubCredentials.missingCredentialMessage(error.host),
+          : error.message,
         error,
         "missing-tool",
       );

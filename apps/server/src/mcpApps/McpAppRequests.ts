@@ -24,6 +24,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
 
 /** Reports stopped sessions without starting them; app views must not spend provider turns. */
@@ -65,12 +66,18 @@ const make = Effect.gen(function* () {
 
   const fail = (threadId: ThreadId, reason: McpAppRequestError["reason"], cause?: unknown) =>
     new McpAppRequestError({ threadId, reason, ...(cause === undefined ? {} : { cause }) });
-  const adapterFailure = (threadId: ThreadId) => (cause: ProviderAdapter.ProviderAdapterError) =>
-    fail(
+  const adapterFailure = (threadId: ThreadId) => (cause: ProviderAdapter.ProviderAdapterError) => {
+    if (cause._tag === "ProviderAdapterSessionStoppedError") {
+      return fail(threadId, "session-stopped", cause);
+    }
+    const detail = AgentSourceControlEnvironment.accountRefusalIn(cause)?.message;
+    return new McpAppRequestError({
       threadId,
-      cause._tag === "ProviderAdapterSessionStoppedError" ? "session-stopped" : "request-failed",
+      reason: "request-failed",
       cause,
-    );
+      ...(detail === undefined ? {} : { detail }),
+    });
+  };
 
   const resolveApp = Effect.fn("McpAppRequests.resolveApp")(function* (input: {
     readonly threadId: ThreadId;
@@ -112,13 +119,15 @@ const make = Effect.gen(function* () {
     // The provider may have unloaded the thread, and loading it starts its agent again.
     const target = {
       providerThread,
-      runtimePolicy: runtimePolicy.resolve({
-        thread: projection.thread,
-        modelSelection: {
-          ...projection.thread.modelSelection,
-          instanceId: providerThread.providerInstanceId,
-        },
-      }),
+      runtimePolicy: (cwd: string | undefined) =>
+        runtimePolicy.resolve({
+          thread: projection.thread,
+          modelSelection: {
+            ...projection.thread.modelSelection,
+            instanceId: providerThread.providerInstanceId,
+          },
+          cwd,
+        }),
     };
     return { app, target, mcpApps };
   });

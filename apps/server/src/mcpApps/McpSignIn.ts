@@ -319,21 +319,23 @@ const make = Effect.gen(function* () {
       providerThread,
       mcpSignIn: runtime.mcpSignIn,
       // The provider may have unloaded the thread, and loading it starts its agent again.
-      runtimePolicy: runtimePolicy
-        .resolve({
-          thread: projection.thread,
-          modelSelection: {
-            ...projection.thread.modelSelection,
-            instanceId: providerThread.providerInstanceId,
-          },
-        })
-        .pipe(
-          Effect.mapError((cause) =>
-            cause._tag === "SourceControlAccountUnavailableError"
-              ? fail(input.server, cause.message)
-              : cause,
+      runtimePolicy: (cwd: string | undefined) =>
+        runtimePolicy
+          .resolve({
+            thread: projection.thread,
+            modelSelection: {
+              ...projection.thread.modelSelection,
+              instanceId: providerThread.providerInstanceId,
+            },
+            cwd,
+          })
+          .pipe(
+            Effect.mapError((cause) =>
+              cause._tag === "SourceControlAccountUnavailableError"
+                ? fail(input.server, cause.message)
+                : cause,
+            ),
           ),
-        ),
     };
   });
 

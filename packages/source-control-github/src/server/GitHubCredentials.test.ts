@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest"
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
@@ -10,7 +11,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { DEFAULT_SERVER_SETTINGS, SecretProviderKind } from "@t3tools/contracts/settings";
-import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
+import { VcsProcessSpawnError, VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
@@ -42,7 +43,7 @@ function harness(
   signedOut: ReadonlyArray<string> = [],
   tokens: Record<string, string> = {},
   activeLogin: string | null = "personal",
-  tokenFailure?: "timeout" | "--hostname" | "--user",
+  tokenFailure?: "missing" | "timeout" | "--hostname" | "--user",
 ) {
   const calls: Array<ReadonlyArray<string>> = [];
   const answer: SourceControlHost.SourceControlHost["Service"]["process"]["run"] = (input) =>
@@ -106,18 +107,31 @@ function harness(
       };
     });
   const run: typeof answer = (input) =>
-    tokenFailure === "timeout" && input.args[0] === "auth"
-      ? Effect.sync(() => calls.push(input.args)).pipe(
-          Effect.andThen(
-            new VcsProcessTimeoutError({
-              operation: input.operation,
-              command: "gh",
-              cwd: "/",
-              timeoutMs: 10_000,
+    tokenFailure === "missing"
+      ? Effect.fail(
+          new VcsProcessSpawnError({
+            operation: input.operation,
+            command: "gh",
+            cwd: "/",
+            cause: PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
             }),
-          ),
+          }),
         )
-      : answer(input);
+      : tokenFailure === "timeout" && input.args[0] === "auth"
+        ? Effect.sync(() => calls.push(input.args)).pipe(
+            Effect.andThen(
+              new VcsProcessTimeoutError({
+                operation: input.operation,
+                command: "gh",
+                cwd: "/",
+                timeoutMs: 10_000,
+              }),
+            ),
+          )
+        : answer(input);
   const layer = GitHubCredentials.layer.pipe(
     Layer.provideMerge(
       TestSourceControlHost.layer({
@@ -145,6 +159,25 @@ describe("GitHubCredentials", () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it.effect("does not suggest GH_TOKEN for a chosen account when gh is missing", () => {
+    const { layer } = harness(
+      { "github.com": { owners: { acme: "work" } } },
+      [],
+      {},
+      null,
+      "missing",
+    );
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const chosen = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(chosen._tag).toBe("GitHubCliMissingError");
+      expect(chosen.message).toContain("No GitHub credential for work on github.com: install");
+      expect(chosen.message).not.toContain("GH_TOKEN");
+      const unchosen = yield* Effect.flip(credentials.get("github.com", "free/web"));
+      expect(unchosen.message).toContain("GH_TOKEN");
+    }).pipe(Effect.provide(layer));
   });
 
   it.effect("finds a repository's rule however the caller spells the repository", () => {

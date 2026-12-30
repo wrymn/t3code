@@ -242,7 +242,8 @@ it.effect(
       const checkpoint = yield* policy.resolve({ thread, modelSelection, includeWorkspace: false });
       assert.isUndefined(checkpoint.environment);
       const turn = yield* policy.resolve({ thread, modelSelection });
-      assert.deepEqual(checkouts, ["/project-root"]);
+      yield* policy.resolve({ thread, modelSelection, cwd: "/elsewhere" });
+      assert.deepEqual(checkouts, ["/project-root", "/elsewhere"]);
       assert.notInclude(JSON.stringify(turn), "work-token");
       assert.deepEqual(ProviderAdapter.runtimePolicyEnvironment(turn), { GH_TOKEN: "work-token" });
     }).pipe(Effect.provide(layerWithPolicy(undefined, { agentEnvironment })));
@@ -297,7 +298,9 @@ it.effect(
                     detail: "cannot be given an account",
                   });
                 }
-                return options?.ownToken === true ? {} : { GH_TOKEN: Redacted.make("work-token") };
+                return options?.variables?.GH_TOKEN !== undefined
+                  ? {}
+                  : { GH_TOKEN: Redacted.make("work-token") };
               }),
             }),
           ),

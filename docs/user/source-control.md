@@ -31,6 +31,7 @@ The choice covers T3 Code's own GitHub reads and writes, pushes made from T3 Cod
 - Codex, Claude, Antigravity, OpenCode, Pi, Muse, Kiro, and ACP registry agents get the chosen login's token as `GH_TOKEN` on github.com and GHE.com, so `gh` in their session acts as that account. A changed choice or a new sign-in applies from the next turn. A turn that is already running, including messages that steer it, keeps the login it started with, and background work keeps its account's old token until it ends.
 - Cursor, OpenCode 2, external OpenCode servers, and GitHub Copilot without `COPILOT_GITHUB_TOKEN` cannot be given a login. T3 Code refuses their turns on github.com and GHE.com in a repository whose owner or repository has a chosen account. Use another provider there, or clear the choice. With only a default account for the host, they run with their own credentials.
 - On GitHub Enterprise Server, agents and pushes keep `gh`'s login for that host.
+- An agent follows the choice for the project's repository. If that has none, it follows the choice for any other repository among the checkout's remotes, or the one its `GH_REPO` names.
 - A push follows the choice for the repository it goes to, then the project's.
 - A remote that pushes to several repositories needs one account for all of them; otherwise T3 Code refuses the push.
 - While the server's settings file cannot be read, GitHub work and agents fail rather than run without your choices.

@@ -72,6 +72,8 @@ export interface RuntimePolicyV2Shape {
     readonly thread: OrchestrationV2AppThread;
     readonly modelSelection: ModelSelection;
     readonly includeWorkspace?: boolean;
+    /** Where the agent runs, if not in the thread's own directory. */
+    readonly cwd?: string | undefined;
   }) => Effect.Effect<ProviderAdapter.ProviderAdapterRuntimePolicy, RuntimePolicyV2Error>;
 }
 
@@ -156,6 +158,7 @@ export const layerFromProjectStore: Layer.Layer<
             ? undefined
             : (yield* instance.snapshot.getSnapshot).supportedRuntimeModes;
         const cwd =
+          input.cwd ??
           input.thread.worktreePath ??
           (yield* projects.get(input.thread.projectId).pipe(
             Effect.mapError(
@@ -201,18 +204,18 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        // A GitHub token set on the provider instance itself names who that agent is, except where
-        // the repository or its owner was given an account of its own.
         const readEnvironment = serverSettings.getSettings.pipe(
           Effect.map((settings) =>
-            (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
-              (variable) => variable.name === "GH_TOKEN" || variable.name === "GITHUB_TOKEN",
+            Object.fromEntries(
+              (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).map(
+                ({ name, value }) => [name, typeof value === "string" ? value : ""],
+              ),
             ),
           ),
-          Effect.orElseSucceed(() => false),
-          Effect.flatMap((ownToken) =>
+          Effect.orElseSucceed(() => ({})),
+          Effect.flatMap((variables) =>
             agentEnvironment.forCheckout(cwd, {
-              ownToken,
+              variables,
               ignored: instance?.orchestrationAdapter.ignoresEnvironment,
             }),
           ),

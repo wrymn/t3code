@@ -901,8 +901,8 @@ it.effect(
           }),
         undefined,
         undefined,
-        ({ thread }) =>
-          signedOut
+        ({ thread, cwd }) =>
+          signedOut || cwd !== "/workspace/project"
             ? Effect.fail(new SourceControlAccountUnavailableError({ detail: "work signed out." }))
             : Effect.succeed({
                 runtimeMode: thread.runtimeMode,

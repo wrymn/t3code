@@ -16,6 +16,7 @@ import * as Redacted from "effect/Redacted";
 import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import {
+  parseGitHubRemotes,
   parseGitHubRepositorySelector,
   resolveGitHubRepository,
 } from "./gitHubRepositoryResolution.ts";
@@ -56,7 +57,8 @@ export const make = Effect.gen(function* () {
           Option.flatMap((result) =>
             result.exitCode === 0
               ? Option.some(result.stdout)
-              : /not a git repository/iu.test(result.stderr)
+              : // `git config` finds nothing without a word.
+                result.stderr.trim() === "" || /not a git repository/iu.test(result.stderr)
                 ? Option.some("")
                 : Option.none(),
           ),
@@ -68,10 +70,12 @@ export const make = Effect.gen(function* () {
     {
       destinations = [],
       project = Effect.succeed(null),
-      ownToken = false,
+      variables = {},
       ignored,
     }: AgentEnvironmentOptions = {},
   ) {
+    // A token set on the provider instance names who that agent is, except where a rule applies.
+    const ownToken = "GH_TOKEN" in variables || "GITHUB_TOKEN" in variables;
     const { hosts } = yield* sourceControlHost.settings.getReadable.pipe(
       Effect.flatMap((settings) =>
         Effect.fromOption(
@@ -101,26 +105,30 @@ export const make = Effect.gen(function* () {
       ],
       { concurrency: 3 },
     );
-    if (ruled && (Option.isNone(known) || Option.isNone(remotes))) {
+    if (ruled && (Option.isNone(known) || Option.isNone(remotes) || Option.isNone(resolved))) {
       return yield* new SourceControlAccountUnavailableError({
         detail:
           "Git did not say which repository this is, so its GitHub account is unknown. Try again.",
       });
     }
     const listed = Option.getOrNull(known);
-    const defaultHost = (environment.GH_HOST ?? "github.com").toLowerCase();
+    const remoteLines = Option.getOrElse(remotes, () => "");
+    const { GH_HOST = "github.com", GH_REPO = "" } = { ...environment, ...variables };
+    const defaultHost = GH_HOST.toLowerCase();
     // Settings key a project's rule by the repository T3 Code lists it as, which gh can read
     // differently: behind an SSH host alias, or where GH_REPO names another repository.
     const checkout = [
       ...(listed === null ? [] : [listed]),
       ...[
-        parseGitHubRepositorySelector(environment.GH_REPO?.trim() ?? "", defaultHost),
+        parseGitHubRepositorySelector(GH_REPO.trim(), defaultHost),
         resolveGitHubRepository({
-          remotes: Option.getOrElse(remotes, () => ""),
+          remotes: remoteLines,
           resolved: Option.getOrElse(resolved, () => ""),
           hostHint: undefined,
           defaultHost,
         }).locator,
+        // An agent can reach every remote; a push goes only where its destinations say.
+        ...(destinations.length === 0 ? parseGitHubRemotes(remoteLines) : []),
       ].flatMap((locator) =>
         locator === null
           ? []

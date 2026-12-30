@@ -16,7 +16,8 @@ import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 
 const forCheckout = (input: {
-  readonly remote: string;
+  /** `origin`, then `upstream`. */
+  readonly remote: string | ReadonlyArray<string>;
   readonly hosts: Record<
     string,
     { readonly account?: string; readonly owners?: Record<string, string> }
@@ -24,6 +25,8 @@ const forCheckout = (input: {
   readonly signedOut?: boolean;
   /** What `git remote -v` prints as it fails. */
   readonly gitError?: string;
+  /** Fails only the read of the remote `gh repo set-default` marked. */
+  readonly markError?: string;
   readonly savedToken?: boolean;
   readonly gitRuns?: Array<string>;
   readonly server?: Readonly<Record<string, string>>;
@@ -58,12 +61,19 @@ const forCheckout = (input: {
             run: (run) =>
               Effect.sync(() => {
                 input.gitRuns?.push(run.args.join(" "));
-                const failed = input.gitError !== undefined;
+                const error =
+                  input.gitError ?? (run.args[0] === "config" ? input.markError : undefined);
+                const failed = error !== undefined;
                 return {
                   exitCode: ChildProcessSpawner.ExitCode(failed ? 128 : 0),
                   stdout:
-                    run.args[0] === "remote" && !failed ? `origin\t${input.remote} (fetch)\n` : "",
-                  stderr: input.gitError ?? "",
+                    run.args[0] === "remote" && !failed
+                      ? [input.remote]
+                          .flat()
+                          .map((url, at) => `${at === 0 ? "origin" : "upstream"}\t${url} (fetch)\n`)
+                          .join("")
+                      : "",
+                  stderr: error ?? "",
                   stdoutTruncated: false,
                   stderrTruncated: false,
                 };
@@ -191,6 +201,25 @@ describe("GitHubAgentEnvironment", () => {
     }),
   );
 
+  it.effect("finds a rule behind the provider's own GH_REPO and behind any remote", () =>
+    Effect.gen(function* () {
+      const elsewhere = "https://github.com/free/web.git";
+      const variables = { GH_REPO: "acme/web", GH_TOKEN: "own" };
+      const viaRepo = { remote: elsewhere, hosts: ruled, options: { variables } };
+      expect(yield* forCheckout(viaRepo)).toEqual(asWork);
+      yield* Effect.flip(forCheckout({ ...viaRepo, signedOut: true }));
+
+      // gh reads `upstream` as the repository, while an agent can still push to `origin`.
+      const remotes = [remote, elsewhere];
+      expect(yield* forCheckout({ remote: remotes, hosts: ruled })).toEqual(asWork);
+      yield* Effect.flip(forCheckout({ remote: remotes, hosts: ruled, signedOut: true }));
+      const destinations = [{ host: "github.com", repository: "free/web" }];
+      expect(
+        yield* forCheckout({ remote: remotes, hosts: ruled, options: { destinations } }),
+      ).toEqual({});
+    }),
+  );
+
   it.effect("refuses a push whose destinations need different accounts", () =>
     Effect.gen(function* () {
       const hosts = { "github.com": { owners: { acme: "work", other: "elsewhere" } } };
@@ -219,7 +248,8 @@ describe("GitHubAgentEnvironment", () => {
       const timedOut = new SourceControlAccountUnavailableError({ detail: "Git timed out." });
       const unread = { options: { project: Effect.fail(timedOut) }, server };
       const failing = { gitError: "fatal: detected dubious ownership in repository", server };
-      for (const broken of [unread, failing]) {
+      const unmarked = { markError: "error: could not lock config file", server };
+      for (const broken of [unread, failing, unmarked]) {
         const error = yield* Effect.flip(forCheckout({ remote, hosts: ruled, ...broken }));
         expect(error.message).toContain("its GitHub account is unknown");
         expect(yield* forCheckout({ remote, hosts: pinned, ...broken })).toMatchObject({
@@ -255,7 +285,8 @@ describe("GitHubAgentEnvironment", () => {
     () =>
       Effect.gen(function* () {
         for (const own of [
-          { options: { ownToken: true } },
+          { options: { variables: { GH_TOKEN: "own" } } },
+          { options: { variables: { GITHUB_TOKEN: "own" } } },
           { server: { GH_TOKEN: "from-env" } },
           { savedToken: true },
         ]) {
@@ -264,7 +295,12 @@ describe("GitHubAgentEnvironment", () => {
           yield* Effect.flip(forCheckout({ remote, hosts: ruled, signedOut: true, ...own }));
         }
         const gitRuns: Array<string> = [];
-        yield* forCheckout({ remote, hosts: pinned, options: { ownToken: true }, gitRuns });
+        yield* forCheckout({
+          remote,
+          hosts: pinned,
+          options: { variables: { GH_TOKEN: "own" } },
+          gitRuns,
+        });
         expect(gitRuns).toEqual([]);
       }),
   );

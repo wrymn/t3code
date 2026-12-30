@@ -800,8 +800,13 @@ export type ProviderAdapterRollbackTarget =
       readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
     };
 
-/** The policy of a thread that a request finds unloaded; it fails when its account cannot act. */
-export type ProviderAdapterLoadPolicy = Effect.Effect<ProviderAdapterRuntimePolicy, Error>;
+/**
+ * The policy of a thread that a request finds unloaded, for the directory it loads in (its own when
+ * unknown); it fails when the account chosen there cannot act.
+ */
+export type ProviderAdapterLoadPolicy = (
+  cwd: string | undefined,
+) => Effect.Effect<ProviderAdapterRuntimePolicy, Error>;
 
 export interface ProviderAdapterRollbackThreadInput {
   readonly providerThread: OrchestrationV2ProviderThread;

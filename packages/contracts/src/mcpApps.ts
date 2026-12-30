@@ -72,6 +72,8 @@ export class McpAppRequestError extends Schema.TaggedError<McpAppRequestError>()
   {
     threadId: ThreadId,
     reason: McpAppRequestErrorReason,
+    /** What the user can do about a failed request. */
+    detail: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -88,7 +90,7 @@ export class McpAppRequestError extends Schema.TaggedError<McpAppRequestError>()
       case "unsupported-content":
         return "Only text and structured content are supported.";
       case "request-failed":
-        return "The app's MCP server request failed.";
+        return this.detail ?? "The app's MCP server request failed.";
     }
   }
 }
