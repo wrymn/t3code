@@ -401,7 +401,9 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         }),
       );
       yield* mutator.reconcile({ [instanceId]: entry });
-      const first = (yield* registry.getInstance(instanceId))!.orchestrationAdapter;
+      const started = (yield* registry.getInstance(instanceId))!;
+      const first = started.orchestrationAdapter;
+      if (rotate) expect(started.environment).toMatchObject([{ name: "KEY", value: "old-key" }]);
       const ended = yield* first.retired!.pipe(Effect.forkChild({ startImmediately: true }));
       const open = (id: string) =>
         first

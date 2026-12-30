@@ -505,7 +505,9 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
   it.effect.each([
     { source: "settings" as const, advice: "token saved in Settings" },
     { source: "env" as const, advice: "environment token" },
-  ])("points at the $source token when GitHub refuses it", ({ source, advice }) => {
+    // GH_TOKEN cannot stand in for a chosen login, so it is not suggested either.
+    { source: "gh" as const, account: "work", advice: "refused the login work" },
+  ])("points at the $source token when GitHub refuses it", ({ source, advice, account }) => {
     const { layer } = harness({
       remotes,
       credential: (host) =>
@@ -513,6 +515,7 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
           host,
           token: Redacted.make("expired"),
           source,
+          ...(account === undefined ? {} : { account }),
           fingerprint: "fp",
         }),
       graphql: () => new Response(encodeJson({ message: "Bad credentials" }), { status: 401 }),
@@ -526,7 +529,7 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
       const error = yield* Fiber.join(refused);
       assert.strictEqual(error.reason, "unauthenticated");
       assert.include(error.detail, advice);
-      assert.notInclude(error.detail, "gh auth login");
+      assert.notInclude(error.detail, account === undefined ? "gh auth login" : "GH_TOKEN");
     }).pipe(Effect.provide(layer));
   });
 

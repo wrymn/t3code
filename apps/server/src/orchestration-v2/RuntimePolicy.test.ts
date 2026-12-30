@@ -9,6 +9,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -77,8 +78,12 @@ const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArra
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
-const providerInstanceFor = (instanceId: ProviderInstanceId) =>
+const providerInstanceFor = (
+  instanceId: ProviderInstanceId,
+  environment?: ProviderInstance["environment"],
+) =>
   ({
+    environment,
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
@@ -158,17 +163,19 @@ const layerWithPolicy = (
   options?: {
     readonly workspaceFolders?: Layer.Layer<WorkspaceFolders.WorkspaceFolders>;
     readonly agentEnvironment?: Layer.Layer<AgentSourceControlEnvironment.AgentSourceControlEnvironment>;
-    readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+    /** What the thread's provider instance was started with. */
+    readonly instanceEnvironment?: ProviderInstance["environment"];
     readonly trackedFolders?: ReadonlyArray<{ readonly name: string; readonly path: string }>;
   },
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
-    Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
+    Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-        getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
+        getInstance: (instanceId) =>
+          Effect.succeed(providerInstanceFor(instanceId, options?.instanceEnvironment)),
         listInstances: Effect.succeed([]),
         listUnavailable: Effect.succeed([]),
         streamChanges: Stream.empty,
@@ -304,16 +311,11 @@ it.effect(
               }),
             }),
           ),
-          settings: {
-            providerInstances: {
-              [modelSelection.instanceId]: {
-                driver: "codex",
-                environment: [{ name: "GH_TOKEN", value: "instance-token", sensitive: true }],
-              },
-            },
-          },
+          // Windows reads names without regard to case, and so does the agent started there.
+          instanceEnvironment: [{ name: "Gh_Token", value: "instance-token", sensitive: true }],
         }),
       ),
+      Effect.provideService(HostProcess.Platform, "win32"),
     ),
 );
 

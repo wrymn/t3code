@@ -33,6 +33,16 @@ export function parseGitHubRemotes(remotes: string): ReadonlyArray<GitHubReposit
   });
 }
 
+/** The repositories `gh repo set-default` names in `git config`; `base` stands for its remote. */
+export function parseMarkedRepositories(resolved: string, defaultHost: string) {
+  return resolved.split("\n").flatMap((line) => {
+    const name = /^remote\..+\.gh-resolved\s+(\S+)$/u.exec(line.trim())?.[1];
+    const locator =
+      name === undefined ? null : parseGitHubRepositorySelector(name.toLowerCase(), defaultHost);
+    return locator === null ? [] : [locator];
+  });
+}
+
 /** gh priority: marked default, upstream/github/origin, sole remote. Null if ambiguous. */
 export function selectGitHubBaseRepository(input: {
   readonly remotes: string;

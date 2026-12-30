@@ -27,6 +27,7 @@ const forCheckout = (input: {
   readonly gitError?: string;
   /** Fails only the read of the remote `gh repo set-default` marked. */
   readonly markError?: string;
+  readonly marked?: string;
   readonly savedToken?: boolean;
   readonly gitRuns?: Array<string>;
   readonly server?: Readonly<Record<string, string>>;
@@ -72,7 +73,9 @@ const forCheckout = (input: {
                           .flat()
                           .map((url, at) => `${at === 0 ? "origin" : "upstream"}\t${url} (fetch)\n`)
                           .join("")
-                      : "",
+                      : failed
+                        ? ""
+                        : (input.marked ?? ""),
                   stderr: error ?? "",
                   stdoutTruncated: false,
                   stderrTruncated: false,
@@ -208,6 +211,13 @@ describe("GitHubAgentEnvironment", () => {
       const viaRepo = { remote: elsewhere, hosts: ruled, options: { variables } };
       expect(yield* forCheckout(viaRepo)).toEqual(asWork);
       yield* Effect.flip(forCheckout({ ...viaRepo, signedOut: true }));
+
+      // gh's own mark names the parent, whatever else is among the remotes.
+      const marked = "remote.origin.gh-resolved acme/web\n";
+      const mirror = "https://gitlab.com/free/web.git";
+      const viaMark = { remote: [elsewhere, mirror], hosts: ruled, marked };
+      expect(yield* forCheckout(viaMark)).toEqual(asWork);
+      yield* Effect.flip(forCheckout({ ...viaMark, signedOut: true }));
 
       // gh reads `upstream` as the repository, while an agent can still push to `origin`.
       const remotes = [remote, elsewhere];

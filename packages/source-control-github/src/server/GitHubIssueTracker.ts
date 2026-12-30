@@ -167,7 +167,10 @@ export const make = Effect.gen(function* () {
         reason: reasonFor(error),
         detail: GraphQLClientError.isGraphQLClientError(error)
           ? `GitHub returned an unreadable ${operation} response.`
-          : error._tag === "GitHubNotSignedInError" && error.account !== undefined
+          : (error._tag === "GitHubNotSignedInError" ||
+                error._tag === "GitHubCliMissingError" ||
+                error._tag === "GitHubApiAuthenticationError") &&
+              error.account !== undefined
             ? error.message
             : FAILURE_DETAIL[reasonFor(error)],
         ...("retryAt" in error && error.retryAt !== undefined ? { retryAt: error.retryAt } : {}),

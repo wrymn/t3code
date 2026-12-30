@@ -6475,6 +6475,8 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
       yield* read(policyFor);
       assert.deepEqual(cwds, ["/weather-project", undefined]);
       assert.propertyVal(resumeOf()?.params, "cwd", "/thread-project");
+      const config = controller.requests().findLast((r) => r.method === "config/read");
+      assert.propertyVal(config?.params, "cwd", "/thread-project");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

@@ -52,6 +52,8 @@ export interface ProviderInstance {
   readonly displayName: string | undefined;
   readonly accentColor?: string | undefined;
   readonly enabled: boolean;
+  /** The variables it was started with, secrets resolved. The registry sets it. */
+  readonly environment?: ResolvedProviderInstanceEnvironment;
   readonly snapshot: ManagedServerProvider;
   readonly snapshotForCwd?: (
     cwd: string,

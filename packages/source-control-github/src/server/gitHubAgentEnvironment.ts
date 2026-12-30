@@ -17,6 +17,7 @@ import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import {
   parseGitHubRemotes,
+  parseMarkedRepositories,
   parseGitHubRepositorySelector,
   resolveGitHubRepository,
 } from "./gitHubRepositoryResolution.ts";
@@ -75,7 +76,7 @@ export const make = Effect.gen(function* () {
     }: AgentEnvironmentOptions = {},
   ) {
     // A token set on the provider instance names who that agent is, except where a rule applies.
-    const ownToken = "GH_TOKEN" in variables || "GITHUB_TOKEN" in variables;
+    const ownToken = variables.GH_TOKEN !== undefined || variables.GITHUB_TOKEN !== undefined;
     const { hosts } = yield* sourceControlHost.settings.getReadable.pipe(
       Effect.flatMap((settings) =>
         Effect.fromOption(
@@ -113,20 +114,25 @@ export const make = Effect.gen(function* () {
     }
     const listed = Option.getOrNull(known);
     const remoteLines = Option.getOrElse(remotes, () => "");
-    const { GH_HOST = "github.com", GH_REPO = "" } = { ...environment, ...variables };
-    const defaultHost = GH_HOST.toLowerCase();
+    const resolvedLines = Option.getOrElse(resolved, () => "");
+    const defaultHost = (variables.GH_HOST ?? environment.GH_HOST ?? "github.com").toLowerCase();
     // Settings key a project's rule by the repository T3 Code lists it as, which gh can read
     // differently: behind an SSH host alias, or where GH_REPO names another repository.
     const checkout = [
       ...(listed === null ? [] : [listed]),
       ...[
-        parseGitHubRepositorySelector(GH_REPO.trim(), defaultHost),
+        parseGitHubRepositorySelector(
+          (variables.GH_REPO ?? environment.GH_REPO ?? "").trim(),
+          defaultHost,
+        ),
         resolveGitHubRepository({
           remotes: remoteLines,
-          resolved: Option.getOrElse(resolved, () => ""),
+          resolved: resolvedLines,
           hostHint: undefined,
           defaultHost,
         }).locator,
+        // The one marked for gh, which the pick above gives up on beside a remote on another host.
+        ...parseMarkedRepositories(resolvedLines, defaultHost),
         // An agent can reach every remote; a push goes only where its destinations say.
         ...(destinations.length === 0 ? parseGitHubRemotes(remoteLines) : []),
       ].flatMap((locator) =>

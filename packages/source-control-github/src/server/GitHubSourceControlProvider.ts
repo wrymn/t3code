@@ -425,11 +425,12 @@ function fromGitHubApiError(
       return failure(error.message, error, "unauthenticated");
     case "GitHubApiAuthenticationError":
       return failure(
-        GitHubCredentials.isGitHubDotCom(error.host) &&
+        error.account === undefined &&
+          GitHubCredentials.isGitHubDotCom(error.host) &&
           error.credential !== "settings" &&
           error.credential !== "env"
           ? "GitHub is not authenticated. Run `gh auth login` (or set GH_TOKEN) and retry."
-          : GitHubRequestPolicy.refusedCredentialMessage(error.host, error.credential),
+          : error.message,
         error,
         "unauthenticated",
       );

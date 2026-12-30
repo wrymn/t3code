@@ -10171,11 +10171,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             Effect.catchIf(isCodexThreadNotFoundError, () =>
               Effect.gen(function* () {
                 // Codex resumes in the thread's saved cwd, whose project config can add servers.
-                const { cwd } = yield* readCodexThreadHistoryMetadata(client.raw, threadId).pipe(
+                const saved = yield* readCodexThreadHistoryMetadata(client.raw, threadId).pipe(
                   Effect.orElseSucceed(() => ({ cwd: undefined })),
                   withAppServerDeadline("thread/read"),
                 );
-                const policy = yield* loadPolicy(runtimePolicy, cwd);
+                const policy = yield* loadPolicy(runtimePolicy, saved.cwd);
+                const cwd = saved.cwd ?? policy.cwd;
                 const mcpServerNames = yield* readMcpServerNames(cwd);
                 const mcpSession = yield* readThreadMcpSession(
                   providerThread.appThreadId,
@@ -10189,7 +10190,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   {
                     excludeTurns: true,
                     // Never load in a directory other than the one the account was chosen for.
-                    ...(cwd === undefined && policy.cwd != null ? { cwd: policy.cwd } : {}),
+                    ...(saved.cwd === undefined && cwd !== null ? { cwd } : {}),
                     ...codexThreadRuntimeParams({
                       backgroundCompaction: yield* backgroundCompactionEnabled,
                       lateBackgroundCompaction: supportsCompactionThreshold,
@@ -11866,7 +11867,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   ]),
                 ),
               );
-              const { historyMode, loaded, cwd } = yield* ensureInitialized.pipe(
+              const {
+                historyMode,
+                loaded,
+                cwd: savedCwd,
+              } = yield* ensureInitialized.pipe(
                 Effect.andThen(readCodexThreadHistoryMetadata(client.raw, threadId)),
               );
               if (historyMode !== "paginated") {
@@ -11879,7 +11884,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               // thread/revert requires the thread loaded in this app-server; resume after restart or idle release.
               // Like withLoadedThread, resume with the thread's saved model and cwd, not the session's.
               if (!loaded) {
-                const policy = yield* loadPolicy(threadInput.runtimePolicy, cwd);
+                const policy = yield* loadPolicy(threadInput.runtimePolicy, savedCwd);
+                const cwd = savedCwd ?? policy.cwd;
                 const mcpServerNames = yield* readMcpServerNames(cwd);
                 const asyncCompaction = yield* backgroundCompactionEnabled;
                 const mcpSession = yield* readThreadMcpSession(
@@ -11893,7 +11899,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   mcpSession,
                   {
                     excludeTurns: true,
-                    ...(cwd === undefined && policy.cwd != null ? { cwd: policy.cwd } : {}),
+                    ...(savedCwd === undefined && cwd !== null ? { cwd } : {}),
                     ...codexThreadRuntimeParams({
                       backgroundCompaction: asyncCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,

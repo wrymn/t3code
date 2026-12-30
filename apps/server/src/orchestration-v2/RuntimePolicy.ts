@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as ServerSettings from "../serverSettings.ts";
@@ -146,8 +147,7 @@ export const layerFromProjectStore: Layer.Layer<
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
-    const serverSettings = yield* ServerSettings.ServerSettingsService;
-    const { managedPolicy } = serverSettings;
+    const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
@@ -204,15 +204,7 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        const readEnvironment = serverSettings.getSettings.pipe(
-          Effect.map((settings) =>
-            Object.fromEntries(
-              (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).map(
-                ({ name, value }) => [name, typeof value === "string" ? value : ""],
-              ),
-            ),
-          ),
-          Effect.orElseSucceed(() => ({})),
+        const readEnvironment = mergeProviderInstanceEnvironment(instance?.environment, {}).pipe(
           Effect.flatMap((variables) =>
             agentEnvironment.forCheckout(cwd, {
               variables,

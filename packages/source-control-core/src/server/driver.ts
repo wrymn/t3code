@@ -114,7 +114,7 @@ export interface AgentEnvironmentOptions {
     Error
   >;
   /** The provider instance's own variables, which the agent starts with over the server's. */
-  readonly variables?: Readonly<Record<string, string>>;
+  readonly variables?: Readonly<Record<string, string | undefined>>;
   /** Whether the agent starts without these variables, so a rule's account cannot reach it. */
   readonly ignored?: Effect.Effect<boolean> | undefined;
 }
