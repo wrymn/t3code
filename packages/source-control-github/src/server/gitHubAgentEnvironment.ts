@@ -118,13 +118,17 @@ export const make = Effect.gen(function* () {
     const defaultHost = (variables.GH_HOST ?? environment.GH_HOST ?? "github.com").toLowerCase();
     // Settings key a project's rule by the repository T3 Code lists it as, which gh can read
     // differently: behind an SSH host alias, or where GH_REPO names another repository.
-    const checkout = [
+    const instanceRepository = parseGitHubRepositorySelector(
+      variables.GH_REPO?.trim() ?? "",
+      defaultHost,
+    );
+    const checkout: ReadonlyArray<{ host: string; repository: string; secret?: boolean }> = [
       ...(listed === null ? [] : [listed]),
       ...[
-        parseGitHubRepositorySelector(
-          (variables.GH_REPO ?? environment.GH_REPO ?? "").trim(),
-          defaultHost,
-        ),
+        instanceRepository,
+        variables.GH_REPO === undefined
+          ? parseGitHubRepositorySelector(environment.GH_REPO?.trim() ?? "", defaultHost)
+          : null,
         resolveGitHubRepository({
           remotes: remoteLines,
           resolved: resolvedLines,
@@ -132,19 +136,27 @@ export const make = Effect.gen(function* () {
           defaultHost,
         }).locator,
         // The one marked for gh, which the pick above gives up on beside a remote on another host.
-        ...parseMarkedRepositories(resolvedLines, defaultHost),
+        ...parseMarkedRepositories(remoteLines, resolvedLines, defaultHost),
         // An agent can reach every remote; a push goes only where its destinations say.
         ...(destinations.length === 0 ? parseGitHubRemotes(remoteLines) : []),
       ].flatMap((locator) =>
         locator === null
           ? []
-          : [{ host: locator.host, repository: `${locator.owner}/${locator.name}` }],
+          : [
+              {
+                host: locator.host,
+                repository: `${locator.owner}/${locator.name}`,
+                // The provider's own variables can come from a secret, and errors are stored.
+                secret: locator === instanceRepository,
+              },
+            ],
       ),
     ];
     const targetFor = (repositories: ReadonlyArray<(typeof checkout)[number]>) => {
-      const candidates = repositories.map(({ host, repository }) => ({
+      const candidates = repositories.map(({ host, repository, secret }) => ({
         host,
         repository,
+        named: secret === true ? "The repository in this provider's GH_REPO" : repository,
         chosen: GitHubCredentials.isGitHubDotCom(host)
           ? hostAccountFor(hosts[host], repository)
           : undefined,
@@ -165,7 +177,7 @@ export const make = Effect.gen(function* () {
       targets.some((other) => other?.account !== target.account || other.host !== target.host)
     ) {
       return yield* new SourceControlAccountUnavailableError({
-        detail: `This remote pushes to several repositories, and ${target.repository} uses the GitHub account ${target.account} while another does not. Push to them separately, or choose one account for all of them in Settings → Source control & issues.`,
+        detail: `This remote pushes to several repositories, and ${target.named} uses the GitHub account ${target.account} while another does not. Push to them separately, or choose one account for all of them in Settings → Source control & issues.`,
       });
     }
     if (target === undefined) return NONE;
@@ -186,7 +198,7 @@ export const make = Effect.gen(function* () {
       // The host's default account restricts no repository to itself, as a rule does.
       if (!target.ruled) return NONE;
       return yield* new SourceControlAccountUnavailableError({
-        detail: `${target.repository} uses the GitHub account ${target.account}, but this provider cannot be given an account and would use its own. Choose another provider, or clear that account in Settings → Source control & issues.`,
+        detail: `${target.named} uses the GitHub account ${target.account}, but this provider cannot be given an account and would use its own. Choose another provider, or clear that account in Settings → Source control & issues.`,
       });
     }
     const credential = yield* credentials
@@ -194,7 +206,7 @@ export const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError((cause) =>
           unavailable(
-            `${target.repository} uses the GitHub account ${target.account}, which is unavailable. No other account was used. ${cause.message}`,
+            `${target.named} uses the GitHub account ${target.account}, which is unavailable. No other account was used. ${cause.message}`,
           )(cause),
         ),
       );

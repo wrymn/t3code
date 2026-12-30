@@ -210,7 +210,10 @@ describe("GitHubAgentEnvironment", () => {
       const variables = { GH_REPO: "acme/web", GH_TOKEN: "own" };
       const viaRepo = { remote: elsewhere, hosts: ruled, options: { variables } };
       expect(yield* forCheckout(viaRepo)).toEqual(asWork);
-      yield* Effect.flip(forCheckout({ ...viaRepo, signedOut: true }));
+      // Its value can come from a secret, so the refusal does not repeat it.
+      const refused = yield* Effect.flip(forCheckout({ ...viaRepo, signedOut: true }));
+      expect(refused.message).toContain("The repository in this provider's GH_REPO uses");
+      expect(refused.message).not.toContain("acme");
 
       // gh's own mark names the parent, whatever else is among the remotes.
       const marked = "remote.origin.gh-resolved acme/web\n";
@@ -218,6 +221,13 @@ describe("GitHubAgentEnvironment", () => {
       const viaMark = { remote: [elsewhere, mirror], hosts: ruled, marked };
       expect(yield* forCheckout(viaMark)).toEqual(asWork);
       yield* Effect.flip(forCheckout({ ...viaMark, signedOut: true }));
+      // The mark is about its own remote's host, whose rules are not github.com's.
+      const onGhe = { remote: ["https://acme.ghe.com/me/web.git", mirror], marked };
+      const { "github.com": rule } = ruled;
+      expect(yield* forCheckout({ ...onGhe, hosts: { "acme.ghe.com": rule } })).toEqual({
+        GH_TOKEN: { token: "work-token", account: "acme.ghe.com/work" },
+      });
+      expect(yield* forCheckout({ ...onGhe, hosts: ruled, signedOut: true })).toEqual({});
 
       // gh reads `upstream` as the repository, while an agent can still push to `origin`.
       const remotes = [remote, elsewhere];

@@ -34,11 +34,20 @@ export function parseGitHubRemotes(remotes: string): ReadonlyArray<GitHubReposit
 }
 
 /** The repositories `gh repo set-default` names in `git config`; `base` stands for its remote. */
-export function parseMarkedRepositories(resolved: string, defaultHost: string) {
+export function parseMarkedRepositories(
+  remotes: string,
+  resolved: string,
+  defaultHost: string,
+): ReadonlyArray<GitHubRepositoryLocator> {
+  const urls = new Map(parseFetchRemotes(remotes).map(({ name, url }) => [name, url]));
   return resolved.split("\n").flatMap((line) => {
-    const name = /^remote\..+\.gh-resolved\s+(\S+)$/u.exec(line.trim())?.[1];
-    const locator =
-      name === undefined ? null : parseGitHubRepositorySelector(name.toLowerCase(), defaultHost);
+    const [, remote = "", name = ""] =
+      /^remote\.(.+)\.gh-resolved\s+(\S+)$/u.exec(line.trim()) ?? [];
+    const url = urls.get(remote);
+    if (url === undefined) return [];
+    // The marked repository is on its remote's host.
+    const host = gitHubApiHostForRemote(url) ?? defaultHost;
+    const locator = parseGitHubRepositorySelector(name.toLowerCase(), host);
     return locator === null ? [] : [locator];
   });
 }
