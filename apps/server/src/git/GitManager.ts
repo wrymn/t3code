@@ -1088,28 +1088,7 @@ export const make = Effect.gen(function* () {
     const provider = yield* sourceControlProvider(cwd).pipe(Effect.orElseSucceed(() => null));
     yield* provider?.recordBranchBase?.({ cwd, branch, baseBranch }) ?? Effect.void;
   });
-  const accountEnvironment = yield* Effect.serviceOption(
-    AgentSourceControlEnvironment.AgentSourceControlEnvironment,
-  );
-  /** Pushes as the account Settings chose for the repository, or not at all if it cannot act. */
-  const asRepositoryAccount = (cwd: string) =>
-    Effect.provideServiceEffect(
-      GitVcsDriver.PushEnvironment,
-      Option.isNone(accountEnvironment)
-        ? Effect.succeed({})
-        : accountEnvironment.value.forCheckout(cwd).pipe(
-            Effect.mapError(
-              (cause) =>
-                new GitCommandError({
-                  operation: "GitManager.push",
-                  command: "git",
-                  cwd,
-                  detail: `Nothing was pushed. ${cause.message}`,
-                  cause,
-                }),
-            ),
-          ),
-    );
+  const asRepositoryAccount = yield* AgentSourceControlEnvironment.makePushAsRepositoryAccount;
   // Publishing a branch that tracks its base records that base first, even when the push then
   // fails, so the host hears of it after every successful push rather than the first attempt.
   const pushCurrentBranch = Effect.fn("GitManager.pushCurrentBranch")(function* (
@@ -1119,7 +1098,7 @@ export const make = Effect.gen(function* () {
   ) {
     const result = yield* gitCore
       .pushCurrentBranch(cwd, branch, { expectedBranch })
-      .pipe(asRepositoryAccount(cwd));
+      .pipe(asRepositoryAccount);
     if (result.status === "pushed" && result.branch) {
       yield* shareBranchBase(cwd, result.branch);
     }
@@ -3597,7 +3576,7 @@ export const make = Effect.gen(function* () {
         pushes: true,
       })
       .pipe(
-        asRepositoryAccount(cwd),
+        asRepositoryAccount,
         Effect.mapError(
           (cause) =>
             pushHooksUnapproved(branch, cause) ??

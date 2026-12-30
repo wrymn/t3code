@@ -1054,14 +1054,22 @@ export function makeSourceControlDefinitionRegistry(
   };
 }
 
+/** None when what is saved does not decode, so a caller that must not miss a choice can stop. */
+export function decodeSourceControlHostSettings<S extends SourceControlHostSettingsSchema>(
+  schema: S,
+  saved: unknown,
+) {
+  const decode = Schema.decodeUnknownOption(schema as Schema.Decoder<S["Type"]>);
+  return decode(saved ?? {});
+}
+
 export function readSourceControlHostSettings<S extends SourceControlHostSettingsSchema>(
   schema: S,
   saved: unknown,
 ): S["Type"] {
-  const decode = Schema.decodeUnknownOption(schema as Schema.Decoder<S["Type"]>);
-  const decoded = decode(saved ?? {});
+  const decoded = decodeSourceControlHostSettings(schema, saved);
   if (decoded._tag === "Some") return decoded.value;
-  const fallback = decode({});
+  const fallback = decodeSourceControlHostSettings(schema, {});
   if (fallback._tag === "Some") return fallback.value;
   throw new Error("A source control host settings schema must decode an empty object.");
 }

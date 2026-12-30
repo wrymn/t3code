@@ -539,17 +539,17 @@ const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnection
 // One instance serves MCP link calls and refreshes snapshots on thread events.
 const layerThreadIssueService = ThreadIssueService.layer;
 
+const layerPushAccounts = AgentSourceControlEnvironment.layer.pipe(
+  Layer.provide(layerRepositoryIdentityResolver),
+  Layer.provide(SourceControlBuiltInDrivers.layer),
+);
+
 const layerGitManager = GitManager.layer.pipe(
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, ProjectStore.layer)),
   Layer.provide(layerPullRequestService.pipe(Layer.provide(RuntimeLayer.layerProjectService))),
   Layer.provideMerge(RuntimeLayer.layerProjectSetupScriptRunner),
   Layer.provideMerge(WorktreeSetupTracker.layer),
-  Layer.provide(
-    AgentSourceControlEnvironment.layer.pipe(
-      Layer.provide(layerRepositoryIdentityResolver),
-      Layer.provide(SourceControlBuiltInDrivers.layer),
-    ),
-  ),
+  Layer.provide(layerPushAccounts),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(TextGeneration.layer.pipe(Layer.provide(layerSourceControlProviderRegistry))),
@@ -566,6 +566,7 @@ const layerGitWorkflow = GitWorkflowService.layer.pipe(
 );
 
 const layerSourceControlRepositoryService = SourceControlRepositoryService.layer.pipe(
+  Layer.provide(layerPushAccounts),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerSourceControlProviderRegistry),
 );

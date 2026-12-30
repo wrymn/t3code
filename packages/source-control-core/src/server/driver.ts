@@ -103,10 +103,14 @@ export class SourceControlAccountUnavailableError extends Schema.TaggedError<Sou
 }
 
 export interface AgentEnvironmentOptions {
-  /** The repository the project is listed as, whose rule applies if the CLI would pick another. */
+  /** Where a push goes, whose rule comes before the project's. */
+  readonly destination?: { readonly host: string; readonly repository: string } | undefined;
+  /** The repository the project is listed as, whose rule comes before that of the CLI's pick. */
   readonly project?: { readonly host: string; readonly repository: string } | undefined;
   /** The provider instance sets its own token, which only an owner or repository rule replaces. */
   readonly ownToken?: boolean;
+  /** Whether the agent starts without these variables, so a rule's account cannot reach it. */
+  readonly ignored?: Effect.Effect<boolean> | undefined;
 }
 
 /** What the server gives every driver. A driver builds anything else it needs itself. */

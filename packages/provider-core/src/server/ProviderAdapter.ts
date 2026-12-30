@@ -1208,6 +1208,11 @@ export class ProviderAdapter extends Context.Service<
      * adapter opened finish their running turn, then are released so the next turn uses the new one.
      */
     readonly superseded?: Effect.Effect<void>;
+    /**
+     * Whether sessions start without the runtime policy's `environment`, so an account chosen for
+     * the repository cannot reach them. Absent means they get it.
+     */
+    readonly ignoresEnvironment?: Effect.Effect<boolean>;
     /** The running process loads helpers from the installation that an update replaces. */
     readonly requiresInstallationWhileRunning?: boolean;
     /** Start importing code in the background without constructing a session or running the CLI. */

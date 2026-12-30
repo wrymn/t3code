@@ -405,6 +405,7 @@ interface LiveSessionEntry {
   readonly openedCwd: string | null;
   /** Whose forge login the process was started with. */
   readonly openedAccountKey: string;
+  readonly openedEnvironmentKey: string;
   readonly attachedThreadIds: ReadonlySet<ThreadId>;
   readonly lastDetachedThreadId?: ThreadId;
   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
@@ -4198,10 +4199,22 @@ export const layerWithOptions = (
                 !existing.supportsMultipleProviderThreads &&
                 existing.attachedThreadIds.has(input.threadId) &&
                 existing.openedAccountKey !== accountKey;
+              // Signing in again replaces a token that may be revoked. Background work outranks that:
+              // it keeps the same account's old token until it ends.
+              const environmentKey = ProviderAdapter.runtimePolicyEnvironmentKey(
+                input.runtimePolicy,
+              );
+              const tokenRenewed =
+                existing !== undefined &&
+                !existing.supportsMultipleProviderThreads &&
+                existing.attachedThreadIds.has(input.threadId) &&
+                existing.openedEnvironmentKey !== environmentKey &&
+                !(yield* existing.runtime.hasPendingBackgroundWork ?? Effect.succeed(false));
               const launchChanged = workspaceChanged || accountChanged;
               if (
                 existing &&
                 (launchChanged ||
+                  tokenRenewed ||
                   (existing.superseded && (yield* Deferred.isDone(existing.superseded))))
               ) {
                 // Pins such as a listening dev server must not keep a new turn on a stale catalog or directory.
@@ -4212,7 +4225,9 @@ export const layerWithOptions = (
                     ? "The thread's working directory changed."
                     : accountChanged
                       ? "The account chosen for the thread's repository changed."
-                      : `Provider instance ${existing.runtime.instanceId} was reconfigured.`,
+                      : tokenRenewed
+                        ? "The account chosen for the thread's repository signed in again."
+                        : `Provider instance ${existing.runtime.instanceId} was reconfigured.`,
                   keepIfBusyOtherThan: { providerThreadIds: [], throughRunOrdinal: 0 },
                 });
                 existing = (yield* Ref.get(sessions)).get(key);
@@ -4369,6 +4384,7 @@ export const layerWithOptions = (
               const entry: LiveSessionEntry = {
                 openedCwd: cwd,
                 openedAccountKey: accountKey,
+                openedEnvironmentKey: environmentKey,
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),
                 mcpCredentialIdByThread:

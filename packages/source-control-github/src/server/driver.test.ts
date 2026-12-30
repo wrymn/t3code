@@ -11,6 +11,7 @@ describe("starred", () => {
     const paths: Array<string> = [];
     const starred = new Set(["user/starred/pingdotgg/t3code"]);
     const api = Layer.mock(GitHubRest.GitHubRest)({
+      withRepositoryAccount: (_input, effect) => effect,
       rest: (input) => {
         paths.push(`${input.method ?? "GET"} ${input.path}`);
         return starred.has(input.path)

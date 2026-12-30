@@ -17,6 +17,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import {
   type ChosenHostAccount,
+  decodeSourceControlHostSettings,
   hostAccountFor,
   readSourceControlHostSettings,
 } from "@t3tools/source-control-core/shared/definition";
@@ -349,7 +350,16 @@ export const make = Effect.gen(function* () {
 
   const hostChoice = (host: string) =>
     sourceControlHost.settings.get.pipe(
-      Effect.map((settings) => readSettings(settings).hosts[host]),
+      // Defaults in place of unreadable settings would drop the account rules in them.
+      Effect.flatMap((settings) =>
+        Effect.fromOption(
+          decodeSourceControlHostSettings(
+            GitHubClient.settings,
+            settings.sourceControlHosts[GitHubClient.definition.kind],
+          ),
+        ),
+      ),
+      Effect.map((settings) => settings.hosts[host]),
       Effect.mapError((cause) => new GitHubAccountSettingsUnreadableError({ host, cause })),
     );
 

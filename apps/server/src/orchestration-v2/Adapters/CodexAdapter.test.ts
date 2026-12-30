@@ -2243,11 +2243,11 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       const { thread, controller, nativeThreadId } = yield* openCodexHarness({
         scenario: "changed-account",
       });
-      const turnAs = (account: string) =>
+      const turnAs = (account: string, token = `${account}-token`) =>
         thread.turn("Open a pull request.", {
           runtimePolicy: {
             environment: {
-              GH_TOKEN: Redacted.make(`${account}-token`, { label: `github.com/${account}` }),
+              GH_TOKEN: Redacted.make(token, { label: `github.com/${account}` }),
             },
           },
         });
@@ -2268,6 +2268,13 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         requests[2]?.params,
         "config.shell_environment_policy\\.set\\.GH_TOKEN",
         "work-token",
+      );
+      // Signing in again may have revoked the token the thread's shells hold.
+      yield* turnAs("work", "renewed-token");
+      assert.nestedPropertyVal(
+        controller.requests().findLast(({ method }) => method === "thread/resume")?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "renewed-token",
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );

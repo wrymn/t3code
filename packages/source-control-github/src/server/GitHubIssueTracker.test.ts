@@ -159,14 +159,17 @@ const decodeVariables = Schema.decodeUnknownSync(
   ),
 );
 
-function transport(httpClient: HttpClient.HttpClient) {
+function transport(httpClient: HttpClient.HttpClient, signedOutOwner?: string) {
   return GitHubRest.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         GitHubQuota.layer,
         SourceControlRateLimit.layer,
         Layer.mock(GitHubCredentials.GitHubCredentials)({
-          saved: () => Effect.succeedNone,
+          saved: (host, repository) =>
+            signedOutOwner !== undefined && repository?.startsWith(`${signedOutOwner}/`)
+              ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host, account: "work" }))
+              : Effect.succeedNone,
           get: (host) =>
             Effect.succeed({
               host,
@@ -614,6 +617,39 @@ describe("GitHubIssueTracker", () => {
         "IssueStatuses",
         "IssueNodeId",
       ]);
+    }),
+  );
+
+  it.effect("sends nothing for a repository whose chosen account is signed out", () =>
+    Effect.gen(function* () {
+      const sent: string[] = [];
+      const api = yield* GitHubIssueTracker.make.pipe(
+        Effect.provide(
+          transport(
+            HttpClient.make((request) => {
+              sent.push(request.url);
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(request, new Response("{}", { status: 500 })),
+              );
+            }),
+            "acme",
+          ),
+        ),
+      );
+      const target = { cwd: "/w", host: "github.com", key: "42" };
+      const create = { title: "Report", body: "", labels: [], assignees: [] };
+      const acme = { ...target, scope: "acme/web" };
+      for (const refused of [
+        yield* api.getIssue(acme).pipe(Effect.flip),
+        yield* api.create({ ...acme, ...create }).pipe(Effect.flip),
+        yield* api.comment({ ...acme, body: "Done." }).pipe(Effect.flip),
+      ]) {
+        expect(refused).toMatchObject({ reason: "unauthenticated" });
+        expect(refused.detail).toContain("No GitHub credential for work on github.com");
+      }
+      expect(sent).toEqual([]);
+      yield* api.create({ ...target, scope: "other/web", ...create }).pipe(Effect.exit);
+      expect(sent.length).toBeGreaterThan(0);
     }),
   );
 

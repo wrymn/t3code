@@ -3088,6 +3088,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             hasT3Mcp: boolean;
             toolsFingerprint: string;
             accountKey: string;
+            environmentKey: string;
             loadId: string;
           }
         >();
@@ -3127,6 +3128,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             // An in-place resume keeps the environment its shells already have, login included.
             accountKey:
               previous?.accountKey ?? ProviderAdapter.runtimePolicyEnvironmentAccountKey(policy),
+            environmentKey:
+              previous?.environmentKey ?? ProviderAdapter.runtimePolicyEnvironmentKey(policy),
             loadId: previous?.loadId ?? loadId,
           });
         };
@@ -9653,11 +9656,19 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 "Codex could not reload this thread as its repository's chosen account. Send the message again.",
               );
             }
+            // The same account signed in again. Its old token may be revoked, but background work,
+            // which unloading ends, keeps it.
+            const tokenRenewed =
+              pinned !== undefined &&
+              pinned.environmentKey !==
+                ProviderAdapter.runtimePolicyEnvironmentKey(turnInput.runtimePolicy) &&
+              !(yield* runtime.hasPendingBackgroundWorkForThread!(turnInput.providerThread));
             // Reloading without the server list would lose the user's disabled MCP overrides.
             if (
               pinned !== undefined &&
               mcpServerNames !== undefined &&
               (accountChanged ||
+                tokenRenewed ||
                 pinned.backgroundCompaction !== asyncCompaction ||
                 [...pinned.servers].some((name) => !mcpServerNames.all.includes(name)) ||
                 reloadTools)

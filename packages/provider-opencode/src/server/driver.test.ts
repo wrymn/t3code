@@ -260,6 +260,11 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
           }),
         );
         yield* instance.snapshot.resolveMaintenance({ fresh: true });
+        // OpenCode 2 runs every thread in one server, which cannot hold a repository's account.
+        assert.equal(
+          yield* instance.orchestrationAdapter.ignoresEnvironment ?? Effect.succeed(false),
+          version.includes("v2"),
+        );
         const capabilities = yield* instance.orchestrationAdapter.getCapabilities();
         assert.equal(
           capabilities.turns.supportsNativeGoals === true,

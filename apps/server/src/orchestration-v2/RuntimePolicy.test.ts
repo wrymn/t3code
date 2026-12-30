@@ -84,6 +84,8 @@ const providerInstanceFor = (instanceId: ProviderInstanceId) =>
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
       } as ServerProvider),
     },
+    orchestrationAdapter:
+      instanceId === grokInstanceId ? { ignoresEnvironment: Effect.succeed(true) } : {},
   }) as ProviderInstance;
 
 const noWorkspace = { folders: [], extraRoots: [] };
@@ -271,35 +273,45 @@ it.effect("refuses a turn whose repository's chosen account cannot act", () =>
   ),
 );
 
-it.effect("tells the forge when a provider instance has a GitHub token of its own", () =>
-  Effect.gen(function* () {
-    const policy = yield* RuntimePolicy.RuntimePolicyV2;
-    const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
-    const turn = yield* policy.resolve({ thread, modelSelection });
-    assert.isUndefined(turn.environment);
-  }).pipe(
-    Effect.provide(
-      layerWithPolicy(undefined, {
-        agentEnvironment: Layer.succeed(
-          AgentSourceControlEnvironment.AgentSourceControlEnvironment,
-          AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
-            forCheckout: (_cwd, options) =>
-              Effect.succeed(
-                options?.ownToken === true ? {} : { GH_TOKEN: Redacted.make("work-token") },
-              ),
-          }),
-        ),
-        settings: {
-          providerInstances: {
-            [modelSelection.instanceId]: {
-              driver: "codex",
-              environment: [{ name: "GH_TOKEN", value: "instance-token", sensitive: true }],
+it.effect(
+  "tells the forge which agents have a GitHub token of their own or cannot be given one",
+  () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+      const turn = yield* policy.resolve({ thread, modelSelection });
+      assert.isUndefined(turn.environment);
+      const refused = yield* policy
+        .resolve({ thread, modelSelection: { instanceId: grokInstanceId, model: "test-model" } })
+        .pipe(Effect.flip);
+      assert.equal(refused.message, "cannot be given an account");
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(undefined, {
+          agentEnvironment: Layer.succeed(
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment,
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
+              forCheckout: Effect.fnUntraced(function* (_cwd, options) {
+                if (options?.ignored !== undefined && (yield* options.ignored)) {
+                  return yield* new SourceControlAccountUnavailableError({
+                    detail: "cannot be given an account",
+                  });
+                }
+                return options?.ownToken === true ? {} : { GH_TOKEN: Redacted.make("work-token") };
+              }),
+            }),
+          ),
+          settings: {
+            providerInstances: {
+              [modelSelection.instanceId]: {
+                driver: "codex",
+                environment: [{ name: "GH_TOKEN", value: "instance-token", sensitive: true }],
+              },
             },
           },
-        },
-      }),
+        }),
+      ),
     ),
-  ),
 );
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {

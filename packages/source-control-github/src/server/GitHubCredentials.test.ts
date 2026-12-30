@@ -300,6 +300,16 @@ describe("GitHubCredentials", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("uses no login when the saved account rules cannot be read", () => {
+    const { layer, calls } = harness({ "github.com": { owners: "work" } as never });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const error = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(error._tag).toBe("GitHubAccountSettingsUnreadableError");
+      expect(calls).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("puts an owner's rule, though not a pinned account, before host-wide tokens", () => {
     vi.stubEnv("GH_TOKEN", "from-env");
     const { layer } = harness(

@@ -6,8 +6,8 @@ import {
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import {
   type HostAccountChoice,
+  decodeSourceControlHostSettings,
   hostAccountFor,
-  readSourceControlHostSettings,
 } from "@t3tools/source-control-core/shared/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -74,18 +74,22 @@ export const make = Effect.gen(function* () {
 
   return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (
     cwd: string,
-    { project, ownToken = false }: AgentEnvironmentOptions = {},
+    { destination, project, ownToken = false, ignored }: AgentEnvironmentOptions = {},
   ) {
-    const settings = yield* sourceControlHost.settings.get.pipe(
+    const { hosts } = yield* sourceControlHost.settings.get.pipe(
+      Effect.flatMap((settings) =>
+        Effect.fromOption(
+          decodeSourceControlHostSettings(
+            GitHubClient.settings,
+            settings.sourceControlHosts[GitHubClient.definition.kind],
+          ),
+        ),
+      ),
       Effect.mapError(
         unavailable(
           "Could not read which GitHub account Settings choose for this repository. Check the server's settings and try again.",
         ),
       ),
-    );
-    const { hosts } = readSourceControlHostSettings(
-      GitHubClient.settings,
-      settings.sourceControlHosts[GitHubClient.definition.kind],
     );
     // Runs on every turn start: don't spawn git unless a chosen login could apply.
     const mayApply = Object.entries(hosts).some(
@@ -94,12 +98,13 @@ export const make = Effect.gen(function* () {
     if (!mayApply) return NONE;
     const locator = yield* repositoryOf(cwd);
     // Settings key a project's rule by the repository T3 Code lists it as, which gh can read
-    // differently, as behind an SSH host alias.
+    // differently: behind an SSH host alias, or where GH_REPO names another repository.
     const candidates = [
+      ...(destination === undefined ? [] : [destination]),
+      ...(project === undefined ? [] : [project]),
       ...(locator === null
         ? []
         : [{ host: locator.host, repository: `${locator.owner}/${locator.name}` }]),
-      ...(project === undefined ? [] : [project]),
     ].flatMap(({ host, repository }) => {
       const chosen = GitHubCredentials.isGitHubDotCom(host)
         ? hostAccountFor(hosts[host], repository)
@@ -114,6 +119,13 @@ export const make = Effect.gen(function* () {
       (!target.ruled && GitHubCredentials.environmentToken(target.host, environment) !== null)
     ) {
       return NONE;
+    }
+    if (ignored !== undefined && (yield* ignored)) {
+      // The host's default account restricts no repository to itself, as a rule does.
+      if (!target.ruled) return NONE;
+      return yield* new SourceControlAccountUnavailableError({
+        detail: `${target.repository} uses the GitHub account ${target.account}, but this provider cannot be given an account and would use its own. Choose another provider, or clear that account in Settings → Source control & issues.`,
+      });
     }
     const credential = yield* credentials
       .get(target.host, target.repository, { loginOnly: true })

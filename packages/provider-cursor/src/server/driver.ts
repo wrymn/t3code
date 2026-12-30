@@ -199,6 +199,7 @@ export const CursorDriver: ProviderDriver<
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(CursorProviderCapabilities),
+      ignoresEnvironment: true,
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./adapter.ts"),
       create: ({ makeCursorAdapter }) =>

@@ -19,7 +19,7 @@ const forCheckout = (input: {
     { readonly account?: string; readonly owners?: Record<string, string> }
   >;
   readonly signedOut?: boolean;
-  readonly serverToken?: string;
+  readonly server?: Readonly<Record<string, string>>;
   readonly options?: AgentEnvironmentOptions;
 }) =>
   Effect.gen(function* () {
@@ -80,10 +80,7 @@ const forCheckout = (input: {
         ),
       ),
     ),
-    Effect.provideService(
-      HostProcess.Environment,
-      input.serverToken === undefined ? {} : { GH_TOKEN: input.serverToken },
-    ),
+    Effect.provideService(HostProcess.Environment, input.server ?? {}),
   );
 
 const remote = "https://github.com/acme/web.git";
@@ -139,9 +136,44 @@ describe("GitHubAgentEnvironment", () => {
     }),
   );
 
+  it.effect("follows the push destination's rule, then the project's, before GH_REPO's", () =>
+    Effect.gen(function* () {
+      const hosts = { "github.com": { owners: { acme: "work", other: "elsewhere" } } };
+      const accountFor = (options: AgentEnvironmentOptions) =>
+        forCheckout({ remote, hosts, options, server: { GH_REPO: "other/web" } }).pipe(
+          Effect.map((environment) => environment.GH_TOKEN?.account),
+        );
+      const project = { host: "github.com", repository: "acme/web" };
+      expect(yield* accountFor({})).toBe("github.com/elsewhere");
+      expect(yield* accountFor({ project })).toBe("github.com/work");
+      const destination = { host: "github.com", repository: "other/fork" };
+      expect(yield* accountFor({ project, destination })).toBe("github.com/elsewhere");
+      const unruled = { host: "github.com", repository: "free/fork" };
+      expect(yield* accountFor({ project, destination: unruled })).toBe("github.com/work");
+    }),
+  );
+
+  it.effect("refuses a rule's account to an agent that cannot be given one", () =>
+    Effect.gen(function* () {
+      const options = { ignored: Effect.succeed(true) };
+      const error = yield* Effect.flip(forCheckout({ remote, hosts: ruled, options }));
+      expect(error.message).toContain("Choose another provider");
+      expect(yield* forCheckout({ remote, hosts: pinned, options })).toEqual({});
+      expect(yield* forCheckout({ remote, hosts: {}, options })).toEqual({});
+    }),
+  );
+
+  it.effect("fails when the saved account rules cannot be read", () =>
+    Effect.gen(function* () {
+      const hosts = { "github.com": { owners: "work" } } as never;
+      const error = yield* Effect.flip(forCheckout({ remote, hosts }));
+      expect(error.message).toContain("Could not read which GitHub account");
+    }),
+  );
+
   it.effect("lets the agent's own or the server's token outrank a pinned login, never a rule", () =>
     Effect.gen(function* () {
-      for (const own of [{ options: { ownToken: true } }, { serverToken: "from-env" }]) {
+      for (const own of [{ options: { ownToken: true } }, { server: { GH_TOKEN: "from-env" } }]) {
         expect(yield* forCheckout({ remote, hosts: pinned, ...own })).toEqual({});
         expect(yield* forCheckout({ remote, hosts: ruled, ...own })).toEqual(asWork);
         yield* Effect.flip(forCheckout({ remote, hosts: ruled, signedOut: true, ...own }));

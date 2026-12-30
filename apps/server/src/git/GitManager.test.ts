@@ -3032,7 +3032,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(refused.message).toContain("Nothing was pushed. work is signed out.");
       expect((yield* runGit(remoteDir, ["--git-dir=.", "branch", "--list"])).stdout).toBe("");
 
-      yield* pushAs(() => Effect.succeed({ GH_TOKEN: Redacted.make("work-token") }));
+      yield* pushAs((cwd, options) => {
+        expect({ cwd, ...options }).toEqual({ cwd: repoDir, pushUrl: remoteDir });
+        return Effect.succeed({ GH_TOKEN: Redacted.make("work-token") });
+      });
       expect(NodeFS.readFileSync(seen, "utf8")).toBe("work-token");
     }),
   );

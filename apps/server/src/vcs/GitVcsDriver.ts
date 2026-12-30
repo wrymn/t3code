@@ -457,10 +457,16 @@ export const RepositoryHooks = Context.Reference<RepositoryHooksPolicy>("t3/vcs/
   defaultValue: () => ({ _tag: "all" }),
 });
 
-/** Variables for the pushes inside, such as `GH_TOKEN` for Git's `gh` credential helper. */
+/**
+ * Variables for a push, such as `GH_TOKEN` for Git's `gh` credential helper. Asked as the push
+ * starts, with the remote it names: a failure stops it.
+ */
 export const PushEnvironment = Context.Reference<
-  Readonly<Record<string, Redacted.Redacted<string>>>
->("t3/vcs/PushEnvironment", { defaultValue: () => ({}) });
+  (
+    cwd: string,
+    remote: string | undefined,
+  ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>, GitCommandError>
+>("t3/vcs/PushEnvironment", { defaultValue: () => () => Effect.succeed({}) });
 
 export const BackgroundGitWork = VcsProcess.BackgroundGitWork;
 

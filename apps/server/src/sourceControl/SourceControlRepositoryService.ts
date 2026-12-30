@@ -34,7 +34,9 @@ import {
   type GitCloneProgressLine,
 } from "../project/gitCloneProgress.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import * as AgentSourceControlEnvironment from "./AgentSourceControlEnvironment.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
 import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -42,6 +44,7 @@ import { cloneUrlForProtocol, cloneUrlProtocol } from "@t3tools/shared/cloneUrl"
 const isSourceControlRepositoryError = Schema.is(SourceControlRepositoryError);
 const isSourceControlProviderError = Schema.is(SourceControlProviderError);
 const isGitCommandError = Schema.is(GitCommandError);
+const isAccountUnavailable = Schema.is(SourceControlAccountUnavailableError);
 
 export class SourceControlRepositoryService extends Context.Service<
   SourceControlRepositoryService,
@@ -164,8 +167,10 @@ function publishPushFailureDetail(input: {
   readonly remoteName: string;
   readonly remoteUrl: string;
   readonly reason: GitCommandFailureReason | undefined;
+  readonly cause: unknown;
 }): string {
   const created = `Created ${input.urls.nameWithOwner} and added it as remote "${input.remoteName}", but the push failed`;
+  if (isAccountUnavailable(input.cause)) return `${created}. ${input.cause.message}`;
   const switchToHttps = `git remote set-url ${input.remoteName} ${input.urls.url}`;
   const usesSsh = input.remoteUrl === input.urls.sshUrl;
   switch (input.reason) {
@@ -266,6 +271,7 @@ export const make = Effect.gen(function* () {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const path = yield* Path.Path;
   const providers = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
+  const asRepositoryAccount = yield* AgentSourceControlEnvironment.makePushAsRepositoryAccount;
 
   const ensureConcreteProvider = (input: {
     readonly operation: string;
@@ -636,6 +642,7 @@ export const make = Effect.gen(function* () {
 
       const push = (pushUrl: string) =>
         git.pushCurrentBranch(input.cwd, null, { remoteName }).pipe(
+          asRepositoryAccount,
           Effect.map((result) => ({ branch: result.branch, remoteUrl: pushUrl })),
           Effect.mapError(
             (cause) =>
@@ -647,6 +654,7 @@ export const make = Effect.gen(function* () {
                   remoteName,
                   remoteUrl: pushUrl,
                   reason: cause.reason,
+                  cause: cause.cause,
                 }),
                 cause,
               }),

@@ -2034,7 +2034,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           ),
         );
         const hostEnv = yield* HostProcess.Environment;
-        const pushEnv = input.pushes ? yield* GitVcsDriver.PushEnvironment : {};
+        const separator = input.args.indexOf("--");
+        const pushEnv = input.pushes
+          ? yield* (yield* GitVcsDriver.PushEnvironment)(
+              input.cwd,
+              separator === -1 ? undefined : input.args[separator + 1],
+            )
+          : {};
         const baseEnv = {
           ...hostEnv,
           ...unsetInheritedRepositoryEnv(hostEnv, hostPlatform),

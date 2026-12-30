@@ -210,7 +210,12 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           ),
           Effect.orElseSucceed(() => false),
-          Effect.flatMap((ownToken) => agentEnvironment.forCheckout(cwd, { ownToken })),
+          Effect.flatMap((ownToken) =>
+            agentEnvironment.forCheckout(cwd, {
+              ownToken,
+              ignored: instance?.orchestrationAdapter.ignoresEnvironment,
+            }),
+          ),
         );
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,
