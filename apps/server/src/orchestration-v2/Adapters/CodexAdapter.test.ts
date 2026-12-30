@@ -2240,8 +2240,15 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
 
   it.effect("reloads a Codex thread as the account newly chosen for its repository", () =>
     Effect.gen(function* () {
+      let configUnreadable = false;
       const { thread, controller, nativeThreadId } = yield* openCodexHarness({
         scenario: "changed-account",
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) =>
+            configUnreadable && method === "config/read"
+              ? Effect.fail(codexRpcError(method, -32603, "config unreadable"))
+              : fallback(),
+        },
       });
       const turnAs = (account: string, token = `${account}-token`) =>
         thread.turn("Open a pull request.", {
@@ -2275,6 +2282,14 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         controller.requests().findLast(({ method }) => method === "thread/resume")?.params,
         "config.shell_environment_policy\\.set\\.GH_TOKEN",
         "renewed-token",
+      );
+      // Without the config the thread cannot be reloaded, so it must not run on the older token.
+      configUnreadable = true;
+      const refused = yield* Effect.flip(turnAs("work", "newest-token"));
+      assert.include(String((refused as { cause?: unknown }).cause), "chosen account");
+      assert.lengthOf(
+        controller.requests().filter(({ method }) => method === "turn/start"),
+        4,
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );

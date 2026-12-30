@@ -29,6 +29,7 @@ it.effect("keeps branch deletion on the credential that passed source repository
     const credentials = Layer.succeed(
       GitHubCredentials.GitHubCredentials,
       GitHubCredentials.GitHubCredentials.of({
+        hasRule: () => Effect.succeed(false),
         get: (host) =>
           Effect.sync(() => ({
             host,

@@ -112,8 +112,7 @@ function searchQuery(
     ...(input.state === "all" ? [] : [`is:${input.state}`]),
     ...(input.involvement === "all"
       ? []
-      : // The account a repository is read with can differ from the host's viewer.
-        [`${INVOLVEMENT_QUALIFIER[input.involvement]}:@me`]),
+      : [`${INVOLVEMENT_QUALIFIER[input.involvement]}:${input.viewer}`]),
     ...(input.labels ?? []).map((label) => `label:${quotedTerm(label)}`),
     ...(input.assignee === undefined ? [] : [`assignee:${quotedTerm(input.assignee)}`]),
     `sort:${input.sort}-desc`,
@@ -251,6 +250,8 @@ export const make = Effect.gen(function* () {
   const tracker = {
     kind: KIND,
     capabilities: CAPABILITIES,
+    // Repositories of one host can be read with different accounts.
+    viewerAlias: "@me",
 
     getViewer: (input) =>
       client.IssueViewer({}).pipe(

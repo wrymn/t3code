@@ -16,6 +16,7 @@ const signedIn = Layer.mergeAll(
   Layer.succeed(
     GitHubCredentials.GitHubCredentials,
     GitHubCredentials.GitHubCredentials.of({
+      hasRule: () => Effect.succeed(false),
       get: (host) =>
         Effect.succeed({
           host,

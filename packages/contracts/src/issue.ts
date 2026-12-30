@@ -519,6 +519,8 @@ export class IssueUnavailableError extends Schema.TaggedError<IssueUnavailableEr
   {
     reason: IssueUnavailableReason,
     tracker: Schema.optional(IssueTrackerKind),
+    /** What the tracker said, such as which account to sign in to again. */
+    detail: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
   { httpApiStatus: 503 },
@@ -528,6 +530,7 @@ export class IssueUnavailableError extends Schema.TaggedError<IssueUnavailableEr
   }
 
   override get message(): string {
+    if (this.detail !== undefined) return this.detail;
     switch (this.reason) {
       case "tool-missing":
         return "The tool this tracker is read through is not installed or set up.";

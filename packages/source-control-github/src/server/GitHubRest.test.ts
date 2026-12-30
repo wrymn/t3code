@@ -54,6 +54,7 @@ function harness(respond: (request: HttpClientRequest.HttpClientRequest) => Resp
   const credentials = Layer.succeed(
     GitHubCredentials.GitHubCredentials,
     GitHubCredentials.GitHubCredentials.of({
+      hasRule: () => Effect.succeed(false),
       get: (host) =>
         Effect.sync(() => {
           credentialReads++;
@@ -647,6 +648,62 @@ describe("GitHubRest", () => {
       ]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "reads a repository with a rule of its own as that account inside another's scope",
+    () => {
+      const requests: Array<string | undefined> = [];
+      const credential = (host: string, account: string) => ({
+        host,
+        token: Redacted.make(account),
+        source: "gh" as const,
+        account,
+        fingerprint: `${host}:${account}`,
+      });
+      const rules: Record<string, string> = { "acme/web": "work", "someone/fork": "someone" };
+      const layer = GitHubRest.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(GitHubCredentials.GitHubCredentials, {
+              hasRule: (_host, repository) => Effect.succeed(repository in rules),
+              get: (host, repository) =>
+                Effect.succeed(credential(host, rules[repository ?? ""] ?? "personal")),
+              saved: () => Effect.succeedNone,
+              fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
+              invalidate: () => Effect.void,
+            }),
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make((request) => {
+                requests.push(request.headers.authorization);
+                return Effect.succeed(HttpClientResponse.fromWeb(request, json({})));
+              }),
+            ),
+            appSignedOut,
+            GitHubQuota.layer,
+            SourceControlRateLimit.layer,
+          ),
+        ),
+      );
+      return Effect.gen(function* () {
+        const api = yield* GitHubRest.GitHubRest;
+        const read = api.rest({
+          host: "github.com",
+          operation: "getRepository",
+          path: "repos/x/y",
+        });
+        const as = (repository: string) => ({ host: "github.com", repository });
+        yield* api.withRepositoryAccount(
+          as("acme/web"),
+          Effect.all([
+            api.withRepositoryAccount(as("someone/fork"), read),
+            api.withRepositoryAccount(as("unruled/fork"), read),
+          ]),
+        );
+        expect(requests).toEqual(["Bearer someone", "Bearer work"]);
+      }).pipe(Effect.provide(layer));
+    },
+  );
 
   it.effect("refuses to send a pinned credential to another host", () => {
     const { layer, requests } = harness(() => json({}));

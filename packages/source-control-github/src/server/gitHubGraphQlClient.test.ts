@@ -35,6 +35,7 @@ function harness(
   let invalidations = 0;
   const services = Layer.mergeAll(
     Layer.succeed(GitHubCredentials.GitHubCredentials, {
+      hasRule: () => Effect.succeed(false),
       get: (host) =>
         Effect.succeed({
           host,
@@ -152,6 +153,7 @@ describe("GitHubGraphQlAuth", () => {
         Layer.provideMerge(
           Layer.mergeAll(
             Layer.succeed(GitHubCredentials.GitHubCredentials, {
+              hasRule: () => Effect.succeed(false),
               get: (host) =>
                 Effect.succeed({
                   host,

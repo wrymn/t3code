@@ -895,12 +895,15 @@ export const make = Effect.gen(function* () {
   const repositoryIds = yield* Cache.makeWith(
     (key: string) => {
       const [host = "", owner = "", name = ""] = key.split("/");
-      return rest({
-        host,
-        operation: "getRepository",
-        path: `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
-        allowReserve: true,
-      }).pipe(
+      return asAccountOf(
+        { host, owner, name },
+        rest({
+          host,
+          operation: "getRepository",
+          path: `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
+          allowReserve: true,
+        }),
+      ).pipe(
         Effect.flatMap((response) => {
           const decoded = decodeRepositoryId(response.body);
           return Result.isSuccess(decoded)
@@ -1003,7 +1006,8 @@ export const make = Effect.gen(function* () {
         const known = remoteFor(headNameWithOwner);
         if (known !== null) return known;
         const [owner, name] = headNameWithOwner.split("/");
-        // A private fork is visible to whoever can see the repository it was opened against.
+        // A private fork is visible to whoever can see the repository it was opened against; one
+        // with a rule of its own still uses that account.
         const fork = yield* asAccountOf(
           base,
           readRepository({ host: base.host, owner: owner!, name: name! }),
@@ -1389,11 +1393,9 @@ export const make = Effect.gen(function* () {
             new GitHubRepositoryLookupError({ userFacingDetail: detail }),
           );
         }
-        // An organization's repository is created by the account Settings choose for its owner.
+        // Settings can already choose an account for the new repository, or for its owner.
         const asOwner = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          locator === null
-            ? effect
-            : api.withRepositoryAccount({ host: locator.host, repository: locator.owner }, effect);
+          locator === null ? effect : asAccountOf(locator, effect);
         const viewer = locator === null ? null : yield* asOwner(readViewerLogin(locator.host));
         const owner = locator?.owner ?? viewer;
         const name = locator?.name ?? input.repository.trim();

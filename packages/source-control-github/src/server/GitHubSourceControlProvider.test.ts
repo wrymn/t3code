@@ -222,6 +222,7 @@ function harness(input: {
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(GitHubCredentials.GitHubCredentials, {
+          hasRule: () => Effect.succeed(false),
           get:
             input.credential ??
             ((host) =>
@@ -673,9 +674,15 @@ describe("GitHubSourceControlProvider writes", () => {
     "creates a repository under its organization and refuses an address on another host",
     () => {
       const requests: Array<string> = [];
+      const accountsOf: Array<string | null> = [];
       const { layer } = harness({
         remotes: "",
         api: {
+          withRepositoryAccount: ({ repository }, effect) =>
+            Effect.suspend(() => {
+              accountsOf.push(repository);
+              return effect;
+            }),
           rest: (input) =>
             Effect.sync(() => {
               requests.push(`${input.method ?? "GET"} ${input.path}`);
@@ -702,6 +709,8 @@ describe("GitHubSourceControlProvider writes", () => {
           sshUrl: "git@github.com:acme/new.git",
         });
         assert.deepStrictEqual(requests, ["GET user", "POST orgs/acme/repos"]);
+        // A rule can already name the new repository itself, not only its owner.
+        assert.deepStrictEqual([...new Set(accountsOf)], ["acme/new"]);
 
         requests.length = 0;
         yield* Effect.flip(

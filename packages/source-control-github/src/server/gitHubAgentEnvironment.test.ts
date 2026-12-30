@@ -61,7 +61,8 @@ const forCheckout = (input: {
         Layer.succeed(
           GitHubCredentials.GitHubCredentials,
           GitHubCredentials.GitHubCredentials.of({
-            get: (host, _repository, options) =>
+            hasRule: () => Effect.succeed(false),
+            get: (host, repository, options) =>
               input.signedOut === true
                 ? Effect.fail(
                     new GitHubCredentials.GitHubNotSignedInError({ host, account: "work" }),
@@ -69,7 +70,12 @@ const forCheckout = (input: {
                 : Effect.succeed({
                     host,
                     fingerprint: "fp",
-                    token: Redacted.make(options?.loginOnly === true ? "work-token" : "saved"),
+                    // Only the repository a rule names yields the login's token.
+                    token: Redacted.make(
+                      options?.loginOnly === true && repository?.startsWith("acme/")
+                        ? "work-token"
+                        : `other-token-for-${repository}`,
+                    ),
                     source: "gh",
                     account: "work",
                   }),
@@ -147,9 +153,43 @@ describe("GitHubAgentEnvironment", () => {
       expect(yield* accountFor({})).toBe("github.com/elsewhere");
       expect(yield* accountFor({ project })).toBe("github.com/work");
       const destination = { host: "github.com", repository: "other/fork" };
-      expect(yield* accountFor({ project, destination })).toBe("github.com/elsewhere");
+      expect(yield* accountFor({ project, destinations: [destination] })).toBe(
+        "github.com/elsewhere",
+      );
       const unruled = { host: "github.com", repository: "free/fork" };
-      expect(yield* accountFor({ project, destination: unruled })).toBe("github.com/work");
+      expect(yield* accountFor({ project, destinations: [unruled] })).toBe("github.com/work");
+    }),
+  );
+
+  it.effect("refuses a push whose destinations need different accounts", () =>
+    Effect.gen(function* () {
+      const hosts = { "github.com": { owners: { acme: "work", other: "elsewhere" } } };
+      const at = (repository: string) => ({ host: "github.com", repository });
+      const pushTo = (...destinations: ReadonlyArray<string>) =>
+        forCheckout({
+          remote: "https://github.com/free/web.git",
+          hosts,
+          options: { destinations: destinations.map(at) },
+        });
+      expect(yield* pushTo("acme/web", "acme/mirror")).toEqual(asWork);
+      expect(yield* pushTo("free/web", "free/mirror")).toEqual({});
+      for (const mixed of [
+        ["acme/web", "other/web"],
+        ["free/web", "acme/web"],
+      ]) {
+        const error = yield* Effect.flip(pushTo(...mixed));
+        expect(error.message).toContain("pushes to several repositories");
+      }
+    }),
+  );
+
+  it.effect("refuses a checkout Git could not identify only where a rule could apply", () =>
+    Effect.gen(function* () {
+      const options = { unidentified: true };
+      const error = yield* Effect.flip(forCheckout({ remote, hosts: ruled, options }));
+      expect(error.message).toContain("its GitHub account is unknown");
+      expect(yield* forCheckout({ remote, hosts: pinned, options })).toEqual(asWork);
+      expect(yield* forCheckout({ remote, hosts: {}, options })).toEqual({});
     }),
   );
 

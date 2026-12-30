@@ -3033,7 +3033,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect((yield* runGit(remoteDir, ["--git-dir=.", "branch", "--list"])).stdout).toBe("");
 
       yield* pushAs((cwd, options) => {
-        expect({ cwd, ...options }).toEqual({ cwd: repoDir, pushUrl: remoteDir });
+        expect({ cwd, ...options }).toEqual({ cwd: repoDir, pushUrls: [remoteDir] });
         return Effect.succeed({ GH_TOKEN: Redacted.make("work-token") });
       });
       expect(NodeFS.readFileSync(seen, "utf8")).toBe("work-token");

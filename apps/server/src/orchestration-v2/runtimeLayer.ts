@@ -262,6 +262,7 @@ const layerAgentSessionScannerProvided = AgentSessionScanner.layer.pipe(
   Layer.provide(ProviderSessionRuntime.layer),
 );
 const layerAgentSessionImporterProvided = AgentSessionImporter.layer.pipe(
+  Layer.provide(layerRuntimePolicyProvided),
   Layer.provide(
     Layer.mergeAll(
       layerAgentSessionScannerProvided,

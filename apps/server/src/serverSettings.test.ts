@@ -2001,6 +2001,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.deepEqual(settings.projectSettingsOverrides, {});
 
       assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
+      // The defaults above hold no account rules, so whoever acts on rules must hear of it.
+      const rejected = yield* Effect.flip(serverSettings.requireReadable!);
+      assert.equal(rejected.operation, "read-file");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 });

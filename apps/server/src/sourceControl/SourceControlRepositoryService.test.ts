@@ -653,8 +653,8 @@ it.effect("publishes as the account chosen for the new repository, or pushes not
     assert.include(refused.message, "Created octocat/t3code");
     assert.include(refused.message, "work signed out.");
     assert.deepEqual(
-      asked.map((options) => options?.destination),
-      [{ host: "github.com", repository: "octocat/t3code" }],
+      asked.map((options) => options?.destinations),
+      [[{ host: "github.com", repository: "octocat/t3code" }]],
     );
   }).pipe(
     Effect.provide(

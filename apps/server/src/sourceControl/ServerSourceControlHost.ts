@@ -21,6 +21,9 @@ export const layer = Layer.effect(
     return SourceControlHost.SourceControlHost.of({
       settings: {
         get: serverSettings.getSettings,
+        getReadable: (serverSettings.requireReadable ?? Effect.void).pipe(
+          Effect.andThen(serverSettings.getSettings),
+        ),
         getWithSecrets: (kind) =>
           serverSettings.getSettings.pipe(
             Effect.flatMap((settings) =>

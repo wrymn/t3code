@@ -174,6 +174,7 @@ function toIssueError(operation: string): (error: IssueTrackerError) => IssueErr
       ? new IssueUnavailableError({
           reason: error.reason === "missing-tool" ? "tool-missing" : "unauthenticated",
           tracker: error.tracker,
+          detail: trackerDetail(error),
           cause: error,
         })
       : new IssueOperationError({
@@ -527,6 +528,10 @@ const make = Effect.gen(function* () {
     for (const project of involvement === "all" ? [] : scopes.values()) {
       const key = viewerKey(project);
       if (viewerRequests.has(key)) continue;
+      if (project.api.viewerAlias !== undefined) {
+        viewerRequests.set(key, Effect.succeed(project.api.viewerAlias));
+        continue;
+      }
       const request = yield* Effect.cached(
         project.api
           .getViewer({ cwd: project.project.workspaceRoot, host: project.host })

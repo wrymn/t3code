@@ -312,8 +312,9 @@ export class GitHubRequestPolicy extends Context.Service<
     ) => Effect.Effect<Option.Option<GitHubHeldCredential>, GitHubAppSignIn.GitHubAppSessionError>;
     /**
      * Runs `effect` as the account Settings choose for `repository` (`owner/name`, or an owner).
-     * A pinned credential still wins, and so does a repository set further out: a fork read
-     * while checking out its pull request uses the account of the repository it targets.
+     * A pinned credential still wins, and so does a repository set further out, unless a rule
+     * covers this one: a fork read while checking out its pull request uses the account of the
+     * repository it targets, but never in place of the account chosen for the fork.
      */
     readonly withRepositoryAccount: <A, E, R>(
       input: { readonly host: string; readonly repository: string | null },
@@ -484,7 +485,13 @@ export const make = Effect.gen(function* () {
       effect: Effect.Effect<A, E, R>,
     ) {
       const host = normalizeHost(input.host);
-      if (input.repository === null || (yield* GitHubCredentialRepository)?.host === host) {
+      const outer = yield* GitHubCredentialRepository;
+      if (
+        input.repository === null ||
+        (outer?.host === host &&
+          (outer.repository === input.repository ||
+            !(yield* credentials.hasRule(host, input.repository))))
+      ) {
         return yield* effect;
       }
       const held = yield* choose(host, false, input.repository).pipe(

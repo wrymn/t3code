@@ -166,6 +166,7 @@ function transport(httpClient: HttpClient.HttpClient, signedOutOwner?: string) {
         GitHubQuota.layer,
         SourceControlRateLimit.layer,
         Layer.mock(GitHubCredentials.GitHubCredentials)({
+          hasRule: () => Effect.succeed(false),
           saved: (host, repository) =>
             signedOutOwner !== undefined && repository?.startsWith(`${signedOutOwner}/`)
               ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host, account: "work" }))

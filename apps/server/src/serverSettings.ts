@@ -408,6 +408,9 @@ export class ServerSettingsService extends Context.Service<
 
     readonly getSettings: Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    /** Fails while the settings file is rejected and `getSettings` serves defaults in its place. */
+    readonly requireReadable?: Effect.Effect<void, ServerSettingsError>;
+
     readonly updateSettings: (
       patch: ServerSettingsPatch,
       guard?: (current: ServerSettings) => boolean,
@@ -1470,6 +1473,15 @@ const make = Effect.gen(function* () {
   const getSettingsFromCache = Cache.get(settingsCache, cacheKey).pipe(
     Effect.map((loaded) => loaded.settings),
   );
+  const requireReadable = Cache.get(settingsCache, cacheKey).pipe(
+    Effect.flatMap(({ parseFailure }) =>
+      Option.match(parseFailure, {
+        onNone: () => Effect.void,
+        onSome: (cause) =>
+          Effect.fail(new ServerSettingsError({ settingsPath, operation: "read-file", cause })),
+      }),
+    ),
+  );
   const reloadSettings = Cache.invalidate(settingsCache, cacheKey).pipe(
     Effect.andThen(Cache.get(settingsCache, cacheKey)),
   );
@@ -2012,6 +2024,7 @@ const make = Effect.gen(function* () {
     start,
     ready: Deferred.await(startedDeferred),
     getSettings: getMaterializedSettings,
+    requireReadable,
     updateSettings: (patch, guard) =>
       updateAndPersistSettings(
         patch,

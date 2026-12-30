@@ -107,6 +107,7 @@ describe("GitHubMediaFetch", () => {
         Layer.merge(
           Layer.mock(GitHubRest.GitHubRest)({}),
           Layer.mock(GitHubCredentials.GitHubCredentials)({
+            hasRule: () => Effect.succeed(false),
             get: (host) =>
               ++lookups === 1
                 ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host }))
@@ -155,6 +156,7 @@ describe("GitHubMediaFetch", () => {
         Layer.merge(
           Layer.mock(GitHubRest.GitHubRest)({}),
           Layer.mock(GitHubCredentials.GitHubCredentials)({
+            hasRule: () => Effect.succeed(false),
             get: (host) =>
               Effect.succeed({
                 host,
@@ -278,6 +280,7 @@ describe("GitHubMediaFetch", () => {
             Layer.mergeAll(
               // Signed in only through the app, which `GitHubCredentials` does not hold.
               Layer.mock(GitHubCredentials.GitHubCredentials)({
+                hasRule: () => Effect.succeed(false),
                 get: (host) => Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host })),
               }),
               Layer.mock(GitHubRest.GitHubRest)({
@@ -470,6 +473,7 @@ describe("GitHubMediaFetch", () => {
           Layer.merge(
             Layer.mock(GitHubRest.GitHubRest)({}),
             Layer.mock(GitHubCredentials.GitHubCredentials)({
+              hasRule: () => Effect.succeed(false),
               get: (host) =>
                 Effect.succeed({
                   host,

@@ -9651,11 +9651,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               pinned !== undefined &&
               pinned.accountKey !==
                 ProviderAdapter.runtimePolicyEnvironmentAccountKey(turnInput.runtimePolicy);
-            if (accountChanged && mcpServerNames === undefined) {
-              return yield* toProtocolError(
-                "Codex could not reload this thread as its repository's chosen account. Send the message again.",
-              );
-            }
             // The same account signed in again. Its old token may be revoked, but background work,
             // which unloading ends, keeps it.
             const tokenRenewed =
@@ -9663,6 +9658,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               pinned.environmentKey !==
                 ProviderAdapter.runtimePolicyEnvironmentKey(turnInput.runtimePolicy) &&
               !(yield* runtime.hasPendingBackgroundWorkForThread!(turnInput.providerThread));
+            if ((accountChanged || tokenRenewed) && mcpServerNames === undefined) {
+              return yield* toProtocolError(
+                "Codex could not reload this thread as its repository's chosen account. Send the message again.",
+              );
+            }
             // Reloading without the server list would lose the user's disabled MCP overrides.
             if (
               pinned !== undefined &&

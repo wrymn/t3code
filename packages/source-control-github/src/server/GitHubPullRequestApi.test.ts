@@ -239,6 +239,7 @@ const layer = it.layer(
     Layer.provideMerge(mockHttp),
     Layer.provideMerge(
       Layer.succeed(GitHubCredentials.GitHubCredentials, {
+        hasRule: () => Effect.succeed(false),
         get: (host) =>
           mockedCredential(host).pipe(
             Effect.map((held) => ({ source: "gh" as const, ...held, host })),
@@ -724,6 +725,7 @@ it.effect(
       const credentials = Layer.succeed(
         GitHubCredentials.GitHubCredentials,
         GitHubCredentials.GitHubCredentials.of({
+          hasRule: () => Effect.succeed(false),
           get: (host) =>
             Effect.sync(() => ({
               host,

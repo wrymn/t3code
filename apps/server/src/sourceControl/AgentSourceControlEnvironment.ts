@@ -26,8 +26,8 @@ export class AgentSourceControlEnvironment extends Context.Service<
     readonly forCheckout: (
       cwd: string,
       options?: Pick<AgentEnvironmentOptions, "ownToken" | "ignored"> & {
-        /** Where a push goes, for a rule its repository has or a checkout listed as none. */
-        readonly pushUrl?: string | undefined;
+        /** Everywhere a push goes, for rules those repositories have. */
+        readonly pushUrls?: ReadonlyArray<string>;
       },
     ) => Effect.Effect<Environment, SourceControlAccountUnavailableError>;
   }
@@ -35,15 +35,14 @@ export class AgentSourceControlEnvironment extends Context.Service<
 
 const NONE: Environment = {};
 
-/** The repository a push URL names, when its host belongs to a known forge. */
-function repositoryAt(url: string | undefined) {
-  if (url === undefined) return undefined;
+/** The repository a push URL names, if its host belongs to a known forge. */
+function repositoryAt(url: string) {
   const kind = sourceControlDefinitions.recognizeRemote(url)?.kind;
   const host = parseGitRemoteHost(url)?.host.toLowerCase();
   const repository = repositoryPathFromRemoteUrl(url);
   return kind === undefined || kind === "unknown" || host === undefined || repository === null
-    ? undefined
-    : { kind, destination: { host, repository } };
+    ? []
+    : [{ kind, destination: { host, repository } }];
 }
 
 const none = AgentSourceControlEnvironment.of({
@@ -67,43 +66,48 @@ export const layer = Layer.effect(
     return AgentSourceControlEnvironment.of({
       forCheckout: Effect.fn("AgentSourceControlEnvironment.forCheckout")(function* (
         cwd,
-        { pushUrl, ...agent } = {},
+        { pushUrls = [], ...agent } = {},
       ) {
-        const pushed = repositoryAt(pushUrl);
-        const options: AgentEnvironmentOptions = {
-          ...agent,
-          ...(pushed === undefined ? {} : { destination: pushed.destination }),
-        };
+        const pushed = pushUrls.flatMap(repositoryAt);
         const identity = yield* identities.value.resolve(cwd).pipe(Effect.option);
-        if (Option.isNone(identity)) {
-          // Git did not answer, so any forge with account rules may have one for this checkout.
-          const environment: Record<string, Redacted.Redacted<string>> = {};
-          for (const { kind, credentials } of sourceControlDefinitions.definitions) {
-            if (credentials?.accountRules !== true) continue;
-            const driver = yield* drivers.value.get(kind);
-            Object.assign(
-              environment,
-              yield* driver?.agentEnvironment?.(cwd, options) ?? Effect.succeed(NONE),
-            );
-          }
-          return environment;
+        const unidentified = Option.isNone(identity);
+        const { provider, owner, name } = Option.getOrNull(identity) ?? {};
+        const kinds = new Set(
+          pushed.length > 0
+            ? pushed.map(({ kind }) => kind)
+            : unidentified
+              ? // Any forge with account rules may have one for this checkout.
+                sourceControlDefinitions.definitions.flatMap(({ kind, credentials }) =>
+                  credentials?.accountRules === true ? [kind] : [],
+                )
+              : provider === undefined
+                ? []
+                : [provider],
+        );
+        const environment: Record<string, Redacted.Redacted<string>> = {};
+        for (const kind of kinds) {
+          const driver = yield* drivers.value.get(kind);
+          if (driver?.agentEnvironment === undefined) continue;
+          const added = yield* driver.agentEnvironment(cwd, {
+            ...agent,
+            unidentified,
+            destinations: pushed.flatMap((push) => (push.kind === kind ? [push.destination] : [])),
+            ...(Option.isSome(identity) &&
+            identity.value !== null &&
+            provider === kind &&
+            owner &&
+            name
+              ? {
+                  project: {
+                    host: sourceControlDefinitions.changeRequestHost(identity.value, provider),
+                    repository: `${owner}/${name}`,
+                  },
+                }
+              : {}),
+          });
+          Object.assign(environment, added);
         }
-        const { provider, owner, name } = identity.value ?? {};
-        const kind = pushed?.kind ?? provider;
-        if (kind === undefined) return NONE;
-        const driver = yield* drivers.value.get(kind);
-        if (driver?.agentEnvironment === undefined) return NONE;
-        return yield* driver.agentEnvironment(cwd, {
-          ...options,
-          ...(identity.value !== null && provider === kind && owner && name
-            ? {
-                project: {
-                  host: sourceControlDefinitions.changeRequestHost(identity.value, provider),
-                  repository: `${owner}/${name}`,
-                },
-              }
-            : {}),
-        });
+        return environment;
       }),
     });
   }),
@@ -120,21 +124,25 @@ export const makePushAsRepositoryAccount = Effect.gen(function* () {
     GitVcsDriver.PushEnvironment,
     Effect.fnUntraced(function* (cwd, remote) {
       if (Option.isNone(accounts)) return NONE;
-      const url =
+      const pushUrls =
         remote === undefined
-          ? undefined
-          : yield* (
-              git
-                .execute({
-                  operation: "AgentSourceControlEnvironment.pushUrl",
-                  cwd,
-                  args: ["remote", "get-url", "--push", "--", remote],
-                  allowNonZeroExit: true,
-                })
-                // Git also takes a URL where a remote's name goes.
-                .pipe(Effect.map((read) => (read.exitCode === 0 ? read.stdout.trim() : remote)))
-            );
-      return yield* accounts.value.forCheckout(cwd, { pushUrl: url }).pipe(
+          ? []
+          : yield* git
+              .execute({
+                operation: "AgentSourceControlEnvironment.pushUrls",
+                cwd,
+                args: ["remote", "get-url", "--push", "--all", "--", remote],
+                allowNonZeroExit: true,
+              })
+              .pipe(
+                Effect.map((read) =>
+                  // Git also takes a URL where a remote's name goes.
+                  read.exitCode === 0
+                    ? read.stdout.split(/\r?\n/u).filter((url) => url !== "")
+                    : [remote],
+                ),
+              );
+      return yield* accounts.value.forCheckout(cwd, { pushUrls }).pipe(
         Effect.mapError(
           (cause) =>
             new GitCommandError({

@@ -209,6 +209,8 @@ export class GitHubCredentials extends Context.Service<
       host: string,
       repository?: string | null,
     ) => Effect.Effect<Option.Option<GitHubCredential>, GitHubCredentialUnavailableError>;
+    /** Whether an owner or repository rule names the login; true when that cannot be read. */
+    readonly hasRule: (host: string, repository: string) => Effect.Effect<boolean>;
     readonly fingerprint: (host: string, token: string) => Effect.Effect<string>;
     readonly invalidate: (host: string) => Effect.Effect<void>;
   }
@@ -349,7 +351,7 @@ export const make = Effect.gen(function* () {
     );
 
   const hostChoice = (host: string) =>
-    sourceControlHost.settings.get.pipe(
+    sourceControlHost.settings.getReadable.pipe(
       // Defaults in place of unreadable settings would drop the account rules in them.
       Effect.flatMap((settings) =>
         Effect.fromOption(
@@ -464,6 +466,12 @@ export const make = Effect.gen(function* () {
       );
     }),
     saved,
+    hasRule: Effect.fn("GitHubCredentials.hasRule")((host, repository) =>
+      hostChoice(normalizeHost(host)).pipe(
+        Effect.map((choice) => hostAccountFor(choice, repository)?.ruled === true),
+        Effect.orElseSucceed(() => true),
+      ),
+    ),
     fingerprint: fingerprintOf,
     invalidate: Effect.fn("GitHubCredentials.invalidate")(function (rawHost) {
       const host = normalizeHost(rawHost);

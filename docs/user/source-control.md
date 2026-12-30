@@ -32,6 +32,8 @@ The choice covers T3 Code's own GitHub reads and writes, pushes made from T3 Cod
 - Cursor, OpenCode 2, external OpenCode servers, and GitHub Copilot without `COPILOT_GITHUB_TOKEN` cannot be given a login. T3 Code refuses their turns on github.com and GHE.com in a repository whose owner or repository has a chosen account. Use another provider there, or clear the choice. With only a default account for the host, they run with their own credentials.
 - On GitHub Enterprise Server, agents and pushes keep `gh`'s login for that host.
 - A push follows the choice for the repository it goes to, then the project's.
+- A remote that pushes to several repositories needs one account for all of them; otherwise T3 Code refuses the push.
+- While the server's settings file cannot be read, GitHub work and agents fail rather than run without your choices.
 - `git` follows the choice only where it asks `gh` for credentials (`gh auth setup-git`). SSH keys and other credential helpers, such as the macOS keychain, keep their own identity. So do clones and fetches made by T3 Code.
 
 This decides which login T3 Code hands out. It does not isolate the computer: an agent with shell access can still reach other logins stored there.
