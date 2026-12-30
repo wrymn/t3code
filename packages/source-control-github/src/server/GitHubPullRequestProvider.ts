@@ -134,6 +134,7 @@ function gitHubProviderFailure(
     case "GitHubCliMissingError":
       return { reason: "missing-tool" };
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "SettingsSecretUnresolvedError":
     case "GitHubApiAuthenticationError":

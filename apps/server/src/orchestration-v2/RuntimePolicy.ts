@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -54,6 +55,7 @@ export const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeil
 export const RuntimePolicyV2Error = Schema.Union([
   RuntimePolicyResolveError,
   RuntimePolicyAboveCeilingError,
+  SourceControlAccountUnavailableError,
 ]);
 export type RuntimePolicyV2Error = typeof RuntimePolicyV2Error.Type;
 
@@ -199,7 +201,8 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        // A GitHub token set on the provider instance itself names who that agent is.
+        // A GitHub token set on the provider instance itself names who that agent is, except where
+        // the repository or its owner was given an account of its own.
         const readEnvironment = serverSettings.getSettings.pipe(
           Effect.map((settings) =>
             (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
@@ -207,9 +210,7 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           ),
           Effect.orElseSucceed(() => false),
-          Effect.flatMap((instanceSetsToken) =>
-            instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
-          ),
+          Effect.flatMap((ownToken) => agentEnvironment.forCheckout(cwd, { ownToken })),
         );
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,

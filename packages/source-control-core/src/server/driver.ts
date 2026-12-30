@@ -13,6 +13,7 @@ import type * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 
@@ -79,11 +80,33 @@ export interface SourceControlDriverInstance {
   readonly starRepository?: (host: string, repository: string) => Effect.Effect<boolean>;
   /**
    * Variables an agent working in the checkout at `cwd` gets, so the host's CLI acts as the
-   * account Settings chose for the repository there. Empty when nothing was chosen.
+   * account Settings chose for the repository there. Empty when nothing was chosen; fails when
+   * the chosen account cannot act, since the CLI would otherwise use its default login.
    */
   readonly agentEnvironment?: (
     cwd: string,
-  ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
+    options?: AgentEnvironmentOptions,
+  ) => Effect.Effect<
+    Readonly<Record<string, Redacted.Redacted<string>>>,
+    SourceControlAccountUnavailableError
+  >;
+}
+
+/** The account Settings chose for a repository cannot act, and no other may take its place. */
+export class SourceControlAccountUnavailableError extends Schema.TaggedError<SourceControlAccountUnavailableError>()(
+  "SourceControlAccountUnavailableError",
+  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export interface AgentEnvironmentOptions {
+  /** The repository the project is listed as, whose rule applies if the CLI would pick another. */
+  readonly project?: { readonly host: string; readonly repository: string } | undefined;
+  /** The provider instance sets its own token, which only an owner or repository rule replaces. */
+  readonly ownToken?: boolean;
 }
 
 /** What the server gives every driver. A driver builds anything else it needs itself. */

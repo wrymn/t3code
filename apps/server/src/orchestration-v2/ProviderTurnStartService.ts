@@ -1770,6 +1770,15 @@ export const layer: Layer.Layer<
       const resolvedPolicy = sharedPolicy ?? (yield* resolvePolicy);
       if (resolvedPolicy._tag === "Failure") {
         const error = resolvedPolicy.failure;
+        if (error._tag === "SourceControlAccountUnavailableError") {
+          yield* settleStartFailure({
+            signal: "source-control-account-unavailable",
+            title: "Repository account unavailable",
+            error,
+            message: error.message,
+          });
+          return;
+        }
         if (error._tag !== "RuntimePolicyAboveCeilingError") return yield* error;
         yield* settleStartFailure({
           signal: "runtime-mode-above-ceiling",

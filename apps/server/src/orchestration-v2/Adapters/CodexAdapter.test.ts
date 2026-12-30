@@ -47,6 +47,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -2235,6 +2236,40 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           "http://127.0.0.1:43123/mcp/up/~sender",
         );
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("reloads a Codex thread as the account newly chosen for its repository", () =>
+    Effect.gen(function* () {
+      const { thread, controller, nativeThreadId } = yield* openCodexHarness({
+        scenario: "changed-account",
+      });
+      const turnAs = (account: string) =>
+        thread.turn("Open a pull request.", {
+          runtimePolicy: {
+            environment: {
+              GH_TOKEN: Redacted.make(`${account}-token`, { label: `github.com/${account}` }),
+            },
+          },
+        });
+      yield* thread.turn("Look around.");
+      yield* turnAs("work");
+      yield* turnAs("work");
+      const requests = controller
+        .requests()
+        .filter(({ method }) =>
+          ["thread/unsubscribe", "thread/resume", "turn/start"].includes(method),
+        );
+      assert.deepEqual(
+        requests.map(({ method }) => method),
+        ["turn/start", "thread/unsubscribe", "thread/resume", "turn/start", "turn/start"],
+      );
+      assert.include(requests[2]?.params, { threadId: nativeThreadId() });
+      assert.nestedPropertyVal(
+        requests[2]?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "work-token",
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect("asks Codex to refresh MCP tools when a server says its list changed", () =>

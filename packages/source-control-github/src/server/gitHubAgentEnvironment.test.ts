@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import type { AgentEnvironmentOptions } from "@t3tools/source-control-core/server/driver";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,11 +18,13 @@ const forCheckout = (input: {
     string,
     { readonly account?: string; readonly owners?: Record<string, string> }
   >;
-  readonly credential: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
+  readonly signedOut?: boolean;
+  readonly serverToken?: string;
+  readonly options?: AgentEnvironmentOptions;
 }) =>
   Effect.gen(function* () {
     const make = yield* GitHubAgentEnvironment.make;
-    const environment = yield* make("/repo");
+    const environment = yield* make("/repo", input.options);
     return Object.fromEntries(
       Object.entries(environment).map(([name, value]) => [
         name,
@@ -58,7 +61,18 @@ const forCheckout = (input: {
         Layer.succeed(
           GitHubCredentials.GitHubCredentials,
           GitHubCredentials.GitHubCredentials.of({
-            get: (host) => Effect.succeed({ host, fingerprint: "fp", ...input.credential }),
+            get: (host, _repository, options) =>
+              input.signedOut === true
+                ? Effect.fail(
+                    new GitHubCredentials.GitHubNotSignedInError({ host, account: "work" }),
+                  )
+                : Effect.succeed({
+                    host,
+                    fingerprint: "fp",
+                    token: Redacted.make(options?.loginOnly === true ? "work-token" : "saved"),
+                    source: "gh",
+                    account: "work",
+                  }),
             saved: () => Effect.succeedNone,
             fingerprint: () => Effect.succeed("fp"),
             invalidate: () => Effect.void,
@@ -66,53 +80,72 @@ const forCheckout = (input: {
         ),
       ),
     ),
-    Effect.provideService(HostProcess.Environment, {}),
+    Effect.provideService(
+      HostProcess.Environment,
+      input.serverToken === undefined ? {} : { GH_TOKEN: input.serverToken },
+    ),
   );
+
+const remote = "https://github.com/acme/web.git";
+const ruled = { "github.com": { owners: { acme: "work" } } };
+const pinned = { "github.com": { account: "work" } };
+const asWork = { GH_TOKEN: { token: "work-token", account: "github.com/work" } };
 
 describe("GitHubAgentEnvironment", () => {
   it.effect("hands an agent the login Settings chose for the checkout's repository", () =>
     Effect.gen(function* () {
-      const work = { token: Redacted.make("work-token"), source: "gh" as const, account: "work" };
-      const owners = { "github.com": { owners: { acme: "work" } } };
+      expect(yield* forCheckout({ remote, hosts: ruled })).toEqual(asWork);
+      expect(yield* forCheckout({ remote, hosts: pinned })).toEqual(asWork);
+      // An SSH host alias hides the repository from gh, though not from the project's own rule.
       expect(
         yield* forCheckout({
-          remote: "https://github.com/acme/web.git",
-          hosts: owners,
-          credential: work,
+          remote: "git@work-alias:acme/web.git",
+          hosts: ruled,
+          options: { project: { host: "github.com", repository: "acme/web" } },
         }),
-      ).toEqual({ GH_TOKEN: { token: "work-token", account: "github.com/work" } });
-      // Nothing chosen leaves the agent's own gh login alone.
-      expect(
-        yield* forCheckout({
-          remote: "https://github.com/acme/web.git",
-          hosts: {},
-          credential: work,
-        }),
-      ).toEqual({});
-      // A chosen login gh no longer holds fell back to the active one, which gh uses anyway.
-      expect(
-        yield* forCheckout({
-          remote: "https://github.com/acme/web.git",
-          hosts: owners,
-          credential: { ...work, account: "personal" },
-        }),
-      ).toEqual({});
-      // A saved token outranks the choice for T3 Code and is never handed to an agent.
-      expect(
-        yield* forCheckout({
-          remote: "https://github.com/acme/web.git",
-          hosts: owners,
-          credential: { token: Redacted.make("saved"), source: "settings" },
-        }),
-      ).toEqual({});
+      ).toEqual(asWork);
       // gh would send GH_TOKEN to any github.com-like host; an Enterprise Server keeps its own.
       expect(
         yield* forCheckout({
           remote: "https://ghe.example.test/acme/web.git",
           hosts: { "ghe.example.test": { owners: { acme: "work" } } },
-          credential: work,
         }),
       ).toEqual({});
+    }),
+  );
+
+  it.effect("leaves the agent's own gh login alone where nothing is chosen", () =>
+    Effect.gen(function* () {
+      expect(yield* forCheckout({ remote, hosts: {}, signedOut: true })).toEqual({});
+      expect(
+        yield* forCheckout({
+          remote: "https://github.com/other/web.git",
+          hosts: ruled,
+          signedOut: true,
+        }),
+      ).toEqual({});
+    }),
+  );
+
+  it.effect("fails rather than leave an agent on the active login when the choice is gone", () =>
+    Effect.gen(function* () {
+      for (const hosts of [ruled, pinned]) {
+        const error = yield* Effect.flip(forCheckout({ remote, hosts, signedOut: true }));
+        expect(error._tag).toBe("SourceControlAccountUnavailableError");
+        expect(error.message).toContain("acme/web uses the GitHub account work");
+        expect(error.message).toContain("gh auth login --hostname github.com");
+        expect(error.message).toContain("pick another in Settings");
+      }
+    }),
+  );
+
+  it.effect("lets the agent's own or the server's token outrank a pinned login, never a rule", () =>
+    Effect.gen(function* () {
+      for (const own of [{ options: { ownToken: true } }, { serverToken: "from-env" }]) {
+        expect(yield* forCheckout({ remote, hosts: pinned, ...own })).toEqual({});
+        expect(yield* forCheckout({ remote, hosts: ruled, ...own })).toEqual(asWork);
+        yield* Effect.flip(forCheckout({ remote, hosts: ruled, signedOut: true, ...own }));
+      }
     }),
   );
 });

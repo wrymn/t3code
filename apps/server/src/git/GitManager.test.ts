@@ -44,6 +44,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
@@ -59,6 +60,8 @@ import {
   fromRunner,
   decodeJsonReply,
 } from "@t3tools/provider-core/server/textGenerationOperations";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -2992,6 +2995,45 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           "feature/push-dirty",
         ]).pipe(Effect.map((output) => output.stdout.trim())),
       ).toBe("Push dirty branch");
+    }),
+  );
+
+  it.effect("pushes as the repository's chosen account, or not at all when it cannot act", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      yield* runGit(repoDir, ["checkout", "-b", "feature/as-work"]);
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["commit", "--allow-empty", "-m", "Feature work"]);
+      // Git hands a push's environment to the receiving side of a local remote.
+      const seen = NodePath.join(remoteDir, "seen-token");
+      NodeFS.writeFileSync(
+        NodePath.join(remoteDir, "hooks", "pre-receive"),
+        '#!/bin/sh\nprintf %s "$GH_TOKEN" > seen-token\n',
+        { mode: 0o755 },
+      );
+
+      const pushAs = (
+        forCheckout: AgentSourceControlEnvironment.AgentSourceControlEnvironment["Service"]["forCheckout"],
+      ) =>
+        makeManager().pipe(
+          Effect.provideService(
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment,
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({ forCheckout }),
+          ),
+          Effect.flatMap(({ manager }) =>
+            runStackedAction(manager, { cwd: repoDir, action: "push" }),
+          ),
+        );
+      const refused = yield* pushAs(() =>
+        Effect.fail(new SourceControlAccountUnavailableError({ detail: "work is signed out." })),
+      ).pipe(Effect.flip);
+      expect(refused.message).toContain("Nothing was pushed. work is signed out.");
+      expect((yield* runGit(remoteDir, ["--git-dir=.", "branch", "--list"])).stdout).toBe("");
+
+      yield* pushAs(() => Effect.succeed({ GH_TOKEN: Redacted.make("work-token") }));
+      expect(NodeFS.readFileSync(seen, "utf8")).toBe("work-token");
     }),
   );
 

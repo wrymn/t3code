@@ -36,6 +36,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -3275,6 +3276,44 @@ it.effect.each([
       assert.equal(replacement.providerSession.cwd, reopen ? cwd : runtimePolicy.cwd);
       assert.strictEqual(yield* manager.open(moved), replacement);
     }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, capabilities })));
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("reopens an exclusive session only when the repository's chosen account changes", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    yield* Effect.gen(function* () {
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadId = ThreadId.make("thread-changed-account");
+      const providerSessionId = idAllocator.derive.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      const input = { threadId, providerSessionId, modelSelection, runtimePolicy };
+      const openAs = (account: string, token: string) =>
+        manager.open({
+          ...input,
+          runtimePolicy: {
+            ...runtimePolicy,
+            environment: { GH_TOKEN: Redacted.make(token, { label: `github.com/${account}` }) },
+          },
+        });
+      const unchosen = yield* manager.open(input);
+      const work = yield* openAs("work", "token-1");
+      assert.notStrictEqual(work, unchosen);
+      assert.strictEqual(yield* openAs("work", "token-1"), work);
+      assert.notStrictEqual(yield* openAs("other", "token-2"), work);
+    }).pipe(
+      Effect.provide(
+        layerTest({ state, idleTimeoutMs: 60_000, capabilities: ExclusiveCapabilities }),
+      ),
+    );
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

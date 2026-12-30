@@ -152,16 +152,24 @@ describe("GitHubGraphQlAuth", () => {
         Layer.provideMerge(
           Layer.mergeAll(
             Layer.succeed(GitHubCredentials.GitHubCredentials, {
-              // A rule reads `acme` as `work`; every other repository as the host's own login.
-              get: (host, repository) =>
+              get: (host) =>
                 Effect.succeed({
                   host,
-                  token: Redacted.make(repository === "acme/web" ? "work-token" : "personal-token"),
+                  token: Redacted.make("personal-token"),
                   source: "gh" as const,
-                  fingerprint: `${host}:${repository === "acme/web" ? "work" : "personal"}`,
-                  ...(repository === "acme/web" ? { ruled: true } : {}),
+                  fingerprint: `${host}:personal`,
                 }),
-              saved: () => Effect.succeedNone,
+              // A rule reads `acme` as `work`; every other repository as the host's own login.
+              saved: (host, repository) =>
+                repository === "acme/web"
+                  ? Effect.succeedSome({
+                      host,
+                      token: Redacted.make("work-token"),
+                      source: "gh" as const,
+                      account: "work",
+                      fingerprint: `${host}:work`,
+                    })
+                  : Effect.succeedNone,
               fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
               invalidate: () => Effect.void,
             }),

@@ -126,6 +126,7 @@ function reasonFor(
     case "GitHubCliMissingError":
       return "missing-tool";
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "GitHubApiAuthenticationError":
       return "unauthenticated";

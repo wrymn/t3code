@@ -20,9 +20,19 @@ Install Git and authenticate on the machine running your T3 Code server (for rem
 
 ### Several GitHub accounts
 
-With more than one `gh` login on a host, pick a login per repository owner (such as your company's organization) under **Settings → Source control & issues → GitHub**, and per repository in a project's **Source control** settings. A repository's choice wins over its owner's, then the host's account, then the active `gh` login; a login `gh` no longer holds falls through to the next. A saved token or `GH_TOKEN` still wins over every choice. Choices are set on web and desktop.
+With more than one `gh` login on a host, pick a login per repository owner (such as your company's organization) under **Settings → Source control & issues → GitHub**, and per repository in a project's **Source control** settings. A repository's choice wins over its owner's, then the host's default account; with none of these, T3 Code uses the active `gh` login. Choices are set on web and desktop.
 
-The choice covers T3 Code's own GitHub reads and writes, and agents: Codex, Claude, Antigravity, OpenCode, Pi, Muse, Kiro, and ACP registry agents get the chosen login's token as `GH_TOKEN` on github.com and GHE.com, so `gh` in their session acts as that account. Cursor and external OpenCode servers keep their own credentials, as does GitHub Copilot unless its instance sets `COPILOT_GITHUB_TOKEN`, and on GitHub Enterprise Server agents keep `gh`'s login for that host. A provider instance that sets its own `GH_TOKEN` or `GITHUB_TOKEN` keeps it. Claude picks up a changed choice on its next turn; other agents keep the token they started with until their session restarts, so stop the thread or restart the server after changing an account. Git clone, fetch, and push keep using Git's own credentials.
+T3 Code never replaces a chosen login with another one. If `gh` no longer holds it, GitHub work for that repository fails, new agent turns there are refused, and T3 Code pushes nothing. Sign in to it again with `gh auth login`, or choose another account. Signing in makes that login `gh`'s active one, so run `gh auth switch` afterwards if your other projects rely on a different one.
+
+An account chosen for an owner or repository also wins over a saved token, the GitHub App sign-in, `GH_TOKEN` on the server, and a provider instance's own `GH_TOKEN` or `GITHUB_TOKEN`. The host's default account does not: a saved token or `GH_TOKEN` still wins over it. To restrict a project to one account, choose the account for its owner or repository.
+
+The choice covers T3 Code's own GitHub reads and writes, pushes made from T3 Code, and agents:
+
+- Codex, Claude, Antigravity, OpenCode, Pi, Muse, Kiro, and ACP registry agents get the chosen login's token as `GH_TOKEN` on github.com and GHE.com, so `gh` in their session acts as that account. A changed choice applies from the next turn.
+- Cursor and external OpenCode servers keep their own credentials, as does GitHub Copilot unless its instance sets `COPILOT_GITHUB_TOKEN`. On GitHub Enterprise Server, agents keep `gh`'s login for that host. Their turns are still refused on github.com and GHE.com when the chosen login is signed out.
+- `git` follows the choice only where it asks `gh` for credentials (`gh auth setup-git`). SSH keys and other credential helpers, such as the macOS keychain, keep their own identity. So do clones and fetches made by T3 Code.
+
+This decides which login T3 Code hands out. It does not isolate the computer: an agent with shell access can still reach other logins stored there.
 
 Update the server and every connected client before using these choices: an older client can drop them when it changes a host's account.
 

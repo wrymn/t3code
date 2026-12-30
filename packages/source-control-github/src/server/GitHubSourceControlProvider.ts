@@ -141,19 +141,27 @@ export function parseGitHubAuth(
         detail:
           chosen.environmentVariable === null
             ? undefined
-            : `Using ${chosen.environmentVariable} from the server environment; it overrides the account chosen in Settings.`,
+            : `Using ${chosen.environmentVariable} from the server environment; it overrides the default account chosen in Settings.`,
       }),
       ...accounts,
     };
   }
 
   if (fallback) {
+    const signedOut = orderedHosts.flatMap((host) => {
+      const choice = settings.hosts[host];
+      return choice?.enabled !== false && choice?.account !== undefined
+        ? [{ host, account: choice.account }]
+        : [];
+    })[0];
     return {
       ...providerAuth({
         status: "unauthenticated",
-        host: fallback.host,
+        host: signedOut?.host ?? fallback.host,
         detail:
-          "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues.",
+          signedOut === undefined
+            ? "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues."
+            : new GitHubCredentials.GitHubNotSignedInError(signedOut).message,
       }),
       ...accounts,
     };
@@ -293,7 +301,7 @@ export const makeDiscovery = Effect.gen(function* () {
                   ? "Using the token saved in Settings; it overrides GH_TOKEN and the gh login."
                   : signedIn
                     ? `Signed in with ${appName}.`
-                    : `Using ${variable} from the server environment; it overrides the account chosen in Settings.`,
+                    : `Using ${variable} from the server environment; it overrides the default account chosen in Settings.`,
               })
             : Result.isFailure(viewer) && viewer.failure._tag !== "GitHubApiAuthenticationError"
               ? providerAuth({
@@ -325,7 +333,8 @@ export const makeDiscovery = Effect.gen(function* () {
         Effect.catchTags({
           GitHubCliMissingError: () => Effect.succeed(false),
           GitHubHostDisabledError: () => Effect.succeed(true),
-          GitHubNotSignedInError: () => Effect.succeed(false),
+          // A login pinned for the host makes it GitHub even while that login is signed out.
+          GitHubNotSignedInError: (error) => Effect.succeed(error.account !== undefined),
         }),
         Effect.map((known) =>
           known
@@ -410,6 +419,7 @@ function fromGitHubApiError(
         "missing-tool",
       );
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "SettingsSecretUnresolvedError":
       return failure(error.message, error, "unauthenticated");

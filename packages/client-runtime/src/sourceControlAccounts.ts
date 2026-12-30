@@ -11,7 +11,7 @@ import {
   type AccountRuleLabels,
   accountRuleLabels,
   type HostCredentialSettings,
-  hostAccountsFor,
+  hostAccountFor,
   readHostCredentialSettings,
   projectRepositoryOn,
   sourceControlClients,
@@ -166,16 +166,13 @@ export function newOverrideAccount(
   return group.selectable.find((account) => account !== current) ?? group.selectable[0] ?? null;
 }
 
-/** The login a repository or owner reads as now: its rules, the host's pin, then the CLI's. */
+/** The login a repository or owner is set to act as: its rules, the host's pin, then the CLI's. */
 function effectiveHostAccount(
   group: HostAccountGroup,
   choice: HostCredentialSettings["hosts"][string] | undefined,
   repository: string,
 ): string | null {
-  return (
-    hostAccountsFor(choice, repository).find((account) => group.selectable.includes(account)) ??
-    group.activeAccount
-  );
+  return hostAccountFor(choice, repository)?.account ?? group.activeAccount;
 }
 
 export interface HostAccountSettings {
@@ -184,7 +181,7 @@ export interface HostAccountSettings {
   readonly enabled: boolean;
   /** The login picked for the host, or null while it follows the CLI's active one. */
   readonly pinned: string | null;
-  /** The picked login is no longer signed in, so the active one is used. */
+  /** The picked login is no longer signed in, and nothing acts in its place. */
   readonly stalePin: boolean;
   readonly overrides: ReturnType<typeof accountOverrides>;
   /** Overrides only matter where there is more than one login; saved ones stay visible. */
@@ -209,7 +206,7 @@ export function hostAccountSettings(
       group,
       choice,
       enabled: choice?.enabled ?? true,
-      pinned: stalePin ? null : (choice?.account ?? null),
+      pinned: choice?.account ?? null,
       stalePin,
       overrides,
       showOverrides: ruled && (group.selectable.length > 1 || overrides.length > 0),
@@ -230,7 +227,9 @@ export function hostAccountsNote(
     );
   }
   return stalePin
-    ? resolve(msg`The chosen login is signed out, so the active ${{ cli: cliName }} login is used.`)
+    ? resolve(
+        msg`The chosen login is signed out, and no other login is used in its place. Sign in to it again with ${{ cli: cliName }}, or choose another.`,
+      )
     : undefined;
 }
 

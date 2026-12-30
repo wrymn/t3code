@@ -26,6 +26,7 @@ import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 
 const projectId = ProjectId.make("project:runtime-policy");
@@ -246,7 +247,31 @@ it.effect(
   },
 );
 
-it.effect("leaves a provider instance's own GitHub token in charge of its agents", () =>
+it.effect("refuses a turn whose repository's chosen account cannot act", () =>
+  Effect.gen(function* () {
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
+    const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+    const refused = yield* policy.resolve({ thread, modelSelection }).pipe(Effect.flip);
+    assert.equal(refused._tag, "SourceControlAccountUnavailableError");
+    assert.equal(refused.message, "work is signed out.");
+  }).pipe(
+    Effect.provide(
+      layerWithPolicy(undefined, {
+        agentEnvironment: Layer.succeed(
+          AgentSourceControlEnvironment.AgentSourceControlEnvironment,
+          AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
+            forCheckout: () =>
+              Effect.fail(
+                new SourceControlAccountUnavailableError({ detail: "work is signed out." }),
+              ),
+          }),
+        ),
+      }),
+    ),
+  ),
+);
+
+it.effect("tells the forge when a provider instance has a GitHub token of its own", () =>
   Effect.gen(function* () {
     const policy = yield* RuntimePolicy.RuntimePolicyV2;
     const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
@@ -258,9 +283,10 @@ it.effect("leaves a provider instance's own GitHub token in charge of its agents
         agentEnvironment: Layer.succeed(
           AgentSourceControlEnvironment.AgentSourceControlEnvironment,
           AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
-            forCheckout: Effect.fn("test.forCheckout")(function* () {
-              return yield* Effect.succeed({ GH_TOKEN: Redacted.make("work-token") });
-            }),
+            forCheckout: (_cwd, options) =>
+              Effect.succeed(
+                options?.ownToken === true ? {} : { GH_TOKEN: Redacted.make("work-token") },
+              ),
           }),
         ),
         settings: {

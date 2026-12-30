@@ -1,3 +1,7 @@
+import type {
+  AgentEnvironmentOptions,
+  SourceControlAccountUnavailableError,
+} from "@t3tools/source-control-core/server/driver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,18 +10,23 @@ import type * as Redacted from "effect/Redacted";
 
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { SourceControlDrivers } from "./builtInDrivers.ts";
+import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
+
+type Environment = Readonly<Record<string, Redacted.Redacted<string>>>;
 
 /** What the forge of a checkout adds to the environment of the agents working in it. */
 export class AgentSourceControlEnvironment extends Context.Service<
   AgentSourceControlEnvironment,
   {
+    /** Fails when the account Settings chose for the repository there cannot act. */
     readonly forCheckout: (
       cwd: string,
-    ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
+      options?: Pick<AgentEnvironmentOptions, "ownToken">,
+    ) => Effect.Effect<Environment, SourceControlAccountUnavailableError>;
   }
 >()("t3/sourceControl/AgentSourceControlEnvironment") {}
 
-const NONE: Readonly<Record<string, Redacted.Redacted<string>>> = {};
+const NONE: Environment = {};
 const none = AgentSourceControlEnvironment.of({
   forCheckout: Effect.fn("AgentSourceControlEnvironment.none")(function* () {
     return yield* Effect.succeed(NONE);
@@ -37,15 +46,36 @@ export const layer = Layer.effect(
       return none;
     }
     return AgentSourceControlEnvironment.of({
-      forCheckout: Effect.fn("AgentSourceControlEnvironment.forCheckout")(function* (cwd) {
-        // A checkout whose repository cannot be read gets nothing from its forge.
-        const identity = yield* identities.value
-          .resolve(cwd)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (identity?.provider === undefined) return NONE;
-        const driver = yield* drivers.value.get(identity.provider);
+      forCheckout: Effect.fn("AgentSourceControlEnvironment.forCheckout")(function* (cwd, options) {
+        const identity = yield* identities.value.resolve(cwd).pipe(Effect.option);
+        if (Option.isNone(identity)) {
+          // Git did not answer, so any forge with account rules may have one for this checkout.
+          const environment: Record<string, Redacted.Redacted<string>> = {};
+          for (const { kind, credentials } of sourceControlDefinitions.definitions) {
+            if (credentials?.accountRules !== true) continue;
+            const driver = yield* drivers.value.get(kind);
+            Object.assign(
+              environment,
+              yield* driver?.agentEnvironment?.(cwd, options) ?? Effect.succeed(NONE),
+            );
+          }
+          return environment;
+        }
+        const { provider, owner, name } = identity.value ?? {};
+        if (identity.value === null || provider === undefined) return NONE;
+        const driver = yield* drivers.value.get(provider);
         if (driver?.agentEnvironment === undefined) return NONE;
-        return yield* driver.agentEnvironment(cwd);
+        return yield* driver.agentEnvironment(cwd, {
+          ...options,
+          ...(owner && name
+            ? {
+                project: {
+                  host: sourceControlDefinitions.changeRequestHost(identity.value, provider),
+                  repository: `${owner}/${name}`,
+                },
+              }
+            : {}),
+        });
       }),
     });
   }),

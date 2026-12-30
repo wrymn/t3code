@@ -5,6 +5,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   accountRuleChange,
   hostAccountSettings,
+  hostAccountsNote,
   hostAccountsPatch,
   newOverrideAccount,
   projectAccountChoice,
@@ -12,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/source-control-accounts";
 import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { environmentProjects } from "../../state/projects";
@@ -161,8 +162,8 @@ function AccountOverrideRow(props: {
         {stale ? (
           <p className="text-2xs text-warning">
             <T>
-              This login is no longer signed in, so <Var>{props.name}</Var> uses the default
-              account.
+              This login is signed out, so nothing acts for <Var>{props.name}</Var>. Sign in to it
+              again or choose another.
             </T>
           </p>
         ) : props.kind === "owner" ? (
@@ -255,6 +256,7 @@ export function SourceControlAccountSettings({
   readonly onSaved: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { hosts } = useEnvironmentSettings(environmentId, (settings) =>
     readHostCredentialSettings(settings, definition.kind),
   );
@@ -426,14 +428,9 @@ export function SourceControlAccountSettings({
                 </div>
               </div>
             ) : null}
-            {stalePin ? (
+            {stalePin && group.environmentVariable === null ? (
               <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-warning">
-                  <T>
-                    The chosen login is no longer signed in, so the active <Var>{cliName}</Var>{" "}
-                    login is used.
-                  </T>
-                </p>
+                <p className="text-xs text-warning">{hostAccountsNote(entry, cliName, m)}</p>
                 <Button
                   size="xs"
                   variant="outline"
@@ -530,7 +527,7 @@ export function SourceControlAccountSettings({
               <p className="text-xs text-warning">
                 <T>
                   <Var>{group.environmentVariable}</Var> is set on the server, so it overrides the
-                  account chosen here until it is unset.
+                  default account until it is unset.
                 </T>
               </p>
             ) : null}
@@ -600,7 +597,7 @@ export function ProjectSourceControlAccountRow({
         </Button>
       ) : null}
       <HostAccountSelect
-        value={stale ? undefined : rule}
+        value={rule}
         accounts={group.selectable}
         defaultLabel={<DefaultAccountLabel account={account.defaultAccount} revealed={revealed} />}
         revealed={revealed}
@@ -619,10 +616,10 @@ export function ProjectSourceControlAccountRow({
           : gt`${{ label }} account`
       }
       description={
-        group.environmentVariable
-          ? gt`${{ variable: group.environmentVariable }} is set on the server, so it overrides this choice until it is unset.`
-          : stale
-            ? gt`The chosen login is no longer signed in, so the default account is used.`
+        stale
+          ? gt`The chosen login is signed out. GitHub work and agents in this project stop instead of using another login. Sign in to it again with ${{ cli: account.definition.credentials?.cliName ?? label }}, or choose another.`
+          : group.environmentVariable
+            ? gt`${{ variable: group.environmentVariable }} is set on the server and is used unless a login is chosen here or for the owner.`
             : gt`The login pull requests in ${{ repository }} are read and written as. Default follows the ${{ owner }} owner in Source control settings.`
       }
       control={

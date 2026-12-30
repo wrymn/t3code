@@ -297,10 +297,10 @@ export class GitHubRequestPolicy extends Context.Service<
       ) => Effect.Effect<GitHubAnswer<A>, E, R>,
     ) => Effect.Effect<A, E | GitHubApiError, R>;
     /**
-     * The credential requests to `host` use: a token saved in Settings, else the app sign-in,
-     * else `GH_TOKEN` or `gh`. `personal` skips the app, for repositories it cannot reach.
-     * `repository` (`owner/name`, or just an owner) picks the `gh` login Settings choose for it;
-     * one with its own owner or repository rule skips the app too, since the rule names who acts.
+     * The credential requests to `host` use: the login an owner or repository rule names for
+     * `repository` (`owner/name`, or just an owner), else a token saved in Settings, else the app
+     * sign-in, else `GH_TOKEN` or `gh`. `personal` skips the app, for repositories it cannot
+     * reach. A named login that is unavailable is an error, never the next one's turn.
      */
     readonly credential: (
       host: string,
@@ -320,8 +320,8 @@ export class GitHubRequestPolicy extends Context.Service<
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>;
     /**
-     * The fingerprint of the credential `repository` is read with on `host`, after any chosen
-     * login `gh` no longer holds gave way; empty when there is none, which the read then reports.
+     * The fingerprint of the credential `repository` is read with on `host`; empty when there is
+     * none, such as a chosen login `gh` no longer holds, which the read then reports.
      */
     readonly credentialScope: (host: string, repository: string) => Effect.Effect<string>;
     /** Whether a background read would go out now, past both quota reserves and any pause. */
@@ -424,23 +424,17 @@ export const make = Effect.gen(function* () {
       return { ...scoped.held, fromApp: scoped.held.source === "app" } satisfies ChosenCredential;
     }
     const repository = explicitRepository ?? scoped?.repository ?? null;
-    const saved = yield* credentials.saved(host);
+    // Fails when a rule names a login that is unavailable: the app must not act in its place.
+    const saved = yield* credentials.saved(host, repository);
     if (Option.isSome(saved)) {
       return {
         token: saved.value.token,
         fingerprint: saved.value.fingerprint,
-        source: saved.value.source,
+        ...originOf(saved.value),
         fromApp: false,
-      };
+      } satisfies ChosenCredential;
     }
-    // An owner or repository rule names who acts, so the login it picked outranks the app.
-    const ruled =
-      repository !== null &&
-      !personal &&
-      (yield* Effect.option(credentials.get(host, repository))).pipe(
-        Option.exists((own) => own.ruled === true),
-      );
-    if (personal || ruled) return yield* personalCredential(host, repository);
+    if (personal) return yield* personalCredential(host, repository);
     const app = yield* Effect.result(appCredential(host));
     // An app session that cannot refresh right now steps aside for the user's own credential.
     if (Result.isFailure(app)) {
