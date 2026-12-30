@@ -387,6 +387,7 @@ const layerProviderRuntimeRecoveryProvided = ProviderRuntimeRecoveryService.laye
 );
 
 const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
+  Layer.provide(layerRuntimePolicyProvided),
   Layer.provide(
     Layer.mergeAll(
       McpAppModelContext.layer,
@@ -398,6 +399,7 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
 );
 
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
+  Layer.provide(layerRuntimePolicyProvided),
   Layer.provide(
     Layer.mergeAll(
       layerThreadManagementProvided,

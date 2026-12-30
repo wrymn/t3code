@@ -88,6 +88,21 @@ const makeSsoFixture = (uploadUrl: string) => {
 };
 
 describe("GitHubMediaFetch", () => {
+  it.effect.each([
+    ["https://raw.githubusercontent.com/acme/private/main/a.png", "acme/private"],
+    ["https://media.githubusercontent.com/media/%61cme/private/main/a.png", "acme/private"],
+    // No repository to look a rule up by, so no login is sent either.
+    ["https://raw.githubusercontent.com//acme/private/a.png", null],
+  ] as const)("reads %s as the account of the repository it names", ([url, repository]) => {
+    const { layer, credentialScopes, requests } = makeSsoFixture(url);
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make;
+      yield* fetchMedia({ url, repository: PR_REPOSITORY, headers: {} });
+      expect(credentialScopes).toEqual(repository === null ? [] : [repository]);
+      expect(requests[0]?.authorization).toBe(repository === null ? undefined : "Bearer account-a");
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
   it.effect("loads private media immediately after login with the GitHub credential", () => {
     let lookups = 0;
     const authorizations: Array<string | undefined> = [];

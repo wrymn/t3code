@@ -53,6 +53,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { parseCredentialDestination } from "../mcp/mcpUpstreamDestination.ts";
 import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 /**
@@ -113,6 +114,7 @@ const isSignInError = Schema.is(ProviderMcpSignInError);
 const make = Effect.gen(function* () {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
 
   const gateway = yield* Effect.serviceOption(McpGateway.McpGateway);
   const oauth = yield* Effect.serviceOption(McpClientOAuth.McpClientOAuth);
@@ -313,7 +315,26 @@ const make = Effect.gen(function* () {
     if (runtime.mcpSignIn === undefined) {
       return yield* fail(input.server, "This agent can't sign MCP servers in from T3 Code.");
     }
-    return { providerThread, mcpSignIn: runtime.mcpSignIn };
+    return {
+      providerThread,
+      mcpSignIn: runtime.mcpSignIn,
+      // The provider may have unloaded the thread, and loading it starts its agent again.
+      runtimePolicy: runtimePolicy
+        .resolve({
+          thread: projection.thread,
+          modelSelection: {
+            ...projection.thread.modelSelection,
+            instanceId: providerThread.providerInstanceId,
+          },
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            cause._tag === "SourceControlAccountUnavailableError"
+              ? fail(input.server, cause.message)
+              : cause,
+          ),
+        ),
+    };
   });
 
   /** Adapter and lookup failures can echo URLs or tokens, so callers see only a generic line. */
@@ -347,9 +368,9 @@ const make = Effect.gen(function* () {
         const native = yield* resolve(input).pipe(Effect.option);
         if (Option.isNone(native)) return yield* fail(input.server, started.failure.detail);
       }
-      const { providerThread, mcpSignIn } = yield* resolve(input);
+      const { mcpSignIn, ...loaded } = yield* resolve(input);
       const { authorizationUrl } = yield* mcpSignIn.start({
-        providerThread,
+        ...loaded,
         server: input.server,
       });
       owners.set(key, { owner: "agent" });

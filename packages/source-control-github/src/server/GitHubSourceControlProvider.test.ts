@@ -712,6 +712,13 @@ describe("GitHubSourceControlProvider writes", () => {
         // A rule can already name the new repository itself, not only its owner.
         assert.deepStrictEqual([...new Set(accountsOf)], ["acme/new"]);
 
+        // A bare name belongs to the signed-in account, whose repository can have a rule too.
+        requests.length = 0;
+        accountsOf.length = 0;
+        yield* gh.createRepository({ cwd: "/repo", repository: "web", visibility: "private" });
+        assert.deepStrictEqual(requests, ["GET user", "GET user", "POST user/repos"]);
+        assert.deepStrictEqual(accountsOf, ["me/web", "me/web"]);
+
         requests.length = 0;
         yield* Effect.flip(
           gh.createRepository({

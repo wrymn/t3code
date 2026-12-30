@@ -800,12 +800,17 @@ export type ProviderAdapterRollbackTarget =
       readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
     };
 
+/** The policy of a thread that a request finds unloaded; it fails when its account cannot act. */
+export type ProviderAdapterLoadPolicy = Effect.Effect<ProviderAdapterRuntimePolicy, Error>;
+
 export interface ProviderAdapterRollbackThreadInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly target: ProviderAdapterRollbackTarget;
   readonly providerThreadTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
   /** Whether files are restored next, which background work left running could overwrite. */
   readonly restoreFiles?: boolean;
+  /** Read if the thread has to be loaded again first; an adapter that loads it needs one. */
+  readonly runtimePolicy?: ProviderAdapterLoadPolicy;
 }
 
 export interface ProviderAdapterForkThreadInput {
@@ -867,16 +872,19 @@ export interface ProviderAdapterMcpCallToolResult {
 export interface ProviderAdapterMcpApps {
   readonly listTools: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
+    readonly runtimePolicy?: ProviderAdapterLoadPolicy;
     readonly server: string;
   }) => Effect.Effect<ReadonlyArray<ProviderAdapterMcpTool>, ProviderAdapterError>;
   readonly callTool: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
+    readonly runtimePolicy?: ProviderAdapterLoadPolicy;
     readonly server: string;
     readonly tool: string;
     readonly arguments: Record<string, unknown>;
   }) => Effect.Effect<ProviderAdapterMcpCallToolResult, ProviderAdapterError>;
   readonly readResource: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
+    readonly runtimePolicy?: ProviderAdapterLoadPolicy;
     readonly server: string;
     readonly uri: string;
   }) => Effect.Effect<{ readonly contents: ReadonlyArray<unknown> }, ProviderAdapterError>;
@@ -890,6 +898,7 @@ export interface ProviderAdapterMcpApps {
 export interface ProviderAdapterMcpSignIn {
   readonly start: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
+    readonly runtimePolicy?: ProviderAdapterLoadPolicy;
     readonly server: string;
   }) => Effect.Effect<
     { readonly authorizationUrl: string | null },

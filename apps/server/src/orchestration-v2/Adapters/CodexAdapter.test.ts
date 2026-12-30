@@ -66,6 +66,7 @@ import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
@@ -6422,13 +6423,37 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
           },
         },
       });
-      const result = yield* harness.session.mcpApps!.readResource({
-        providerThread: thread.currentProviderThread(),
-        server: "weather",
-        uri: MCP_APP_RESOURCE,
-      });
+      const read = (runtimePolicy?: ProviderAdapter.ProviderAdapterLoadPolicy) =>
+        harness.session.mcpApps!.readResource({
+          providerThread: thread.currentProviderThread(),
+          server: "weather",
+          uri: MCP_APP_RESOURCE,
+          ...(runtimePolicy === undefined ? {} : { runtimePolicy }),
+        });
+      const resumeOf = () => controller.requests().find((r) => r.method === "thread/resume");
+      // Loading can start the agent, so nothing loads while the repository's account cannot act.
+      const signedOut = new SourceControlAccountUnavailableError({ detail: "work is signed out." });
+      for (const refused of [read(), read(Effect.fail(signedOut))]) {
+        readCalls = 0;
+        yield* Effect.flip(refused);
+        assert.isUndefined(resumeOf());
+      }
+      readCalls = 0;
+      const result = yield* read(
+        Effect.succeed({
+          cwd: "/elsewhere",
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          environment: { GH_TOKEN: Redacted.make("work-token") },
+        }),
+      );
       assert.deepEqual(result, mcpResourceResult);
-      const resumeReq = controller.requests().find((r) => r.method === "thread/resume");
+      const resumeReq = resumeOf();
+      assert.nestedPropertyVal(
+        resumeReq?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "work-token",
+      );
       assert.ok(!Predicate.hasProperty(resumeReq?.params, "cwd"));
       assert.ok(!Predicate.hasProperty(resumeReq?.params, "model"));
       const lastConfigRead = controller.requests().findLast((r) => r.method === "config/read");

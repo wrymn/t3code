@@ -105,10 +105,14 @@ export class SourceControlAccountUnavailableError extends Schema.TaggedError<Sou
 export interface AgentEnvironmentOptions {
   /** Every repository a push goes to, whose rules come before the project's. */
   readonly destinations?: ReadonlyArray<{ readonly host: string; readonly repository: string }>;
-  /** Git did not say which repository this is, so a rule for it could be missed. */
-  readonly unidentified?: boolean;
-  /** The repository the project is listed as, whose rule comes before that of the CLI's pick. */
-  readonly project?: { readonly host: string; readonly repository: string } | undefined;
+  /**
+   * The repository the project is listed as, whose rule comes before that of the CLI's pick. Read
+   * only where an account could apply; it fails when Git did not say, so no rule is missed.
+   */
+  readonly project?: Effect.Effect<
+    { readonly host: string; readonly repository: string } | null,
+    Error
+  >;
   /** The provider instance sets its own token, which only an owner or repository rule replaces. */
   readonly ownToken?: boolean;
   /** Whether the agent starts without these variables, so a rule's account cannot reach it. */

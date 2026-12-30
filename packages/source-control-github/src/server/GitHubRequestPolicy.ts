@@ -494,10 +494,14 @@ export const make = Effect.gen(function* () {
       ) {
         return yield* effect;
       }
+      // A credential pinned for the outer repository is not this one's: its own rule brought us here.
+      const pinned = outer?.host === host ? null : yield* PinnedGitHubCredential;
       const held = yield* choose(host, false, input.repository).pipe(
         Effect.orElseSucceed(() => undefined),
+        Effect.provideService(PinnedGitHubCredential, pinned),
       );
       return yield* effect.pipe(
+        Effect.provideService(PinnedGitHubCredential, pinned),
         Effect.provideService(GitHubCredentialRepository, {
           host,
           repository: input.repository,

@@ -69,43 +69,32 @@ export const layer = Layer.effect(
         { pushUrls = [], ...agent } = {},
       ) {
         const pushed = pushUrls.flatMap(repositoryAt);
-        const identity = yield* identities.value.resolve(cwd).pipe(Effect.option);
-        const unidentified = Option.isNone(identity);
-        const { provider, owner, name } = Option.getOrNull(identity) ?? {};
-        const kinds = new Set(
-          pushed.length > 0
-            ? pushed.map(({ kind }) => kind)
-            : unidentified
-              ? // Any forge with account rules may have one for this checkout.
-                sourceControlDefinitions.definitions.flatMap(({ kind, credentials }) =>
-                  credentials?.accountRules === true ? [kind] : [],
-                )
-              : provider === undefined
-                ? []
-                : [provider],
+        // Remotes can change while an identity is cached, and with them the account.
+        const project = identities.value.resolve(cwd, { refresh: true }).pipe(
+          Effect.map((identity) => {
+            const { provider, owner, name } = identity ?? {};
+            return identity !== null && provider && owner && name
+              ? {
+                  host: sourceControlDefinitions.changeRequestHost(identity, provider),
+                  repository: `${owner}/${name}`,
+                }
+              : null;
+          }),
         );
         const environment: Record<string, Redacted.Redacted<string>> = {};
-        for (const kind of kinds) {
+        for (const { kind, credentials } of sourceControlDefinitions.definitions) {
+          if (credentials?.accountRules !== true) continue;
+          const destinations = pushed.flatMap((push) =>
+            push.kind === kind ? [push.destination] : [],
+          );
+          // A push only to other forges needs no account here.
+          if (pushed.length > 0 && destinations.length === 0) continue;
           const driver = yield* drivers.value.get(kind);
           if (driver?.agentEnvironment === undefined) continue;
-          const added = yield* driver.agentEnvironment(cwd, {
-            ...agent,
-            unidentified,
-            destinations: pushed.flatMap((push) => (push.kind === kind ? [push.destination] : [])),
-            ...(Option.isSome(identity) &&
-            identity.value !== null &&
-            provider === kind &&
-            owner &&
-            name
-              ? {
-                  project: {
-                    host: sourceControlDefinitions.changeRequestHost(identity.value, provider),
-                    repository: `${owner}/${name}`,
-                  },
-                }
-              : {}),
-          });
-          Object.assign(environment, added);
+          Object.assign(
+            environment,
+            yield* driver.agentEnvironment(cwd, { ...agent, destinations, project }),
+          );
         }
         return environment;
       }),

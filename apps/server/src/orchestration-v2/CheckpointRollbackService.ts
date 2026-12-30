@@ -558,6 +558,7 @@ export const layer: Layer.Layer<
                 target: rollbackTarget,
                 providerThreadTurns,
                 restoreFiles,
+                runtimePolicy: runtimePolicy.resolve({ thread: context.thread, modelSelection }),
               });
       if (restoreFiles) {
         yield* checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...ownTargets] });

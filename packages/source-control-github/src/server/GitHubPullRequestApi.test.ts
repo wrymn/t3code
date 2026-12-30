@@ -2611,7 +2611,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
           headRefName: "feat/delete",
           baseRefName: "main",
           headRefOid: "abc123",
-          headRepository: { id: "FORK_REPO" },
+          headRepository: { id: "FORK_REPO", nameWithOwner: "fork/web" },
           ...pullRequest,
         },
       },

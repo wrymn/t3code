@@ -2,7 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
-import type { AgentEnvironmentOptions } from "@t3tools/source-control-core/server/driver";
+import {
+  type AgentEnvironmentOptions,
+  SourceControlAccountUnavailableError,
+} from "@t3tools/source-control-core/server/driver";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,6 +22,10 @@ const forCheckout = (input: {
     { readonly account?: string; readonly owners?: Record<string, string> }
   >;
   readonly signedOut?: boolean;
+  /** What `git remote -v` prints as it fails. */
+  readonly gitError?: string;
+  readonly savedToken?: boolean;
+  readonly gitRuns?: Array<string>;
   readonly server?: Readonly<Record<string, string>>;
   readonly options?: AgentEnvironmentOptions;
 }) =>
@@ -49,12 +56,17 @@ const forCheckout = (input: {
           }),
           process: {
             run: (run) =>
-              Effect.succeed({
-                exitCode: ChildProcessSpawner.ExitCode(0),
-                stdout: run.args[0] === "remote" ? `origin\t${input.remote} (fetch)\n` : "",
-                stderr: "",
-                stdoutTruncated: false,
-                stderrTruncated: false,
+              Effect.sync(() => {
+                input.gitRuns?.push(run.args.join(" "));
+                const failed = input.gitError !== undefined;
+                return {
+                  exitCode: ChildProcessSpawner.ExitCode(failed ? 128 : 0),
+                  stdout:
+                    run.args[0] === "remote" && !failed ? `origin\t${input.remote} (fetch)\n` : "",
+                  stderr: input.gitError ?? "",
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                };
               }),
           },
         }),
@@ -79,7 +91,15 @@ const forCheckout = (input: {
                     source: "gh",
                     account: "work",
                   }),
-            saved: () => Effect.succeedNone,
+            saved: (host) =>
+              input.savedToken === true
+                ? Effect.succeedSome({
+                    host,
+                    fingerprint: "saved",
+                    token: Redacted.make("saved"),
+                    source: "settings",
+                  })
+                : Effect.succeedNone,
             fingerprint: () => Effect.succeed("fp"),
             invalidate: () => Effect.void,
           }),
@@ -104,7 +124,7 @@ describe("GitHubAgentEnvironment", () => {
         yield* forCheckout({
           remote: "git@work-alias:acme/web.git",
           hosts: ruled,
-          options: { project: { host: "github.com", repository: "acme/web" } },
+          options: { project: Effect.succeed({ host: "github.com", repository: "acme/web" }) },
         }),
       ).toEqual(asWork);
       // gh would send GH_TOKEN to any github.com-like host; an Enterprise Server keeps its own.
@@ -149,7 +169,7 @@ describe("GitHubAgentEnvironment", () => {
         forCheckout({ remote, hosts, options, server: { GH_REPO: "other/web" } }).pipe(
           Effect.map((environment) => environment.GH_TOKEN?.account),
         );
-      const project = { host: "github.com", repository: "acme/web" };
+      const project = Effect.succeed({ host: "github.com", repository: "acme/web" });
       expect(yield* accountFor({})).toBe("github.com/elsewhere");
       expect(yield* accountFor({ project })).toBe("github.com/work");
       const destination = { host: "github.com", repository: "other/fork" };
@@ -158,6 +178,16 @@ describe("GitHubAgentEnvironment", () => {
       );
       const unruled = { host: "github.com", repository: "free/fork" };
       expect(yield* accountFor({ project, destinations: [unruled] })).toBe("github.com/work");
+    }),
+  );
+
+  it.effect("finds a rule behind a GH_REPO that names another repository", () =>
+    Effect.gen(function* () {
+      const server = { GH_REPO: "free/web" };
+      expect(yield* forCheckout({ remote, hosts: ruled, server })).toEqual(asWork);
+      // The project is no longer the repository it was last listed as.
+      const project = Effect.succeed({ host: "github.com", repository: "free/web" });
+      expect(yield* forCheckout({ remote, hosts: ruled, options: { project } })).toEqual(asWork);
     }),
   );
 
@@ -185,11 +215,20 @@ describe("GitHubAgentEnvironment", () => {
 
   it.effect("refuses a checkout Git could not identify only where a rule could apply", () =>
     Effect.gen(function* () {
-      const options = { unidentified: true };
-      const error = yield* Effect.flip(forCheckout({ remote, hosts: ruled, options }));
-      expect(error.message).toContain("its GitHub account is unknown");
-      expect(yield* forCheckout({ remote, hosts: pinned, options })).toEqual(asWork);
-      expect(yield* forCheckout({ remote, hosts: {}, options })).toEqual({});
+      const server = { GH_REPO: "free/web" };
+      const timedOut = new SourceControlAccountUnavailableError({ detail: "Git timed out." });
+      const unread = { options: { project: Effect.fail(timedOut) }, server };
+      const failing = { gitError: "fatal: detected dubious ownership in repository", server };
+      for (const broken of [unread, failing]) {
+        const error = yield* Effect.flip(forCheckout({ remote, hosts: ruled, ...broken }));
+        expect(error.message).toContain("its GitHub account is unknown");
+        expect(yield* forCheckout({ remote, hosts: pinned, ...broken })).toMatchObject({
+          GH_TOKEN: { account: "github.com/work" },
+        });
+        expect(yield* forCheckout({ remote, hosts: {}, ...broken })).toEqual({});
+      }
+      const noRepository = { gitError: "fatal: not a git repository (or any parent): .git" };
+      expect(yield* forCheckout({ remote, hosts: ruled, ...noRepository })).toEqual({});
     }),
   );
 
@@ -211,13 +250,22 @@ describe("GitHubAgentEnvironment", () => {
     }),
   );
 
-  it.effect("lets the agent's own or the server's token outrank a pinned login, never a rule", () =>
-    Effect.gen(function* () {
-      for (const own of [{ options: { ownToken: true } }, { server: { GH_TOKEN: "from-env" } }]) {
-        expect(yield* forCheckout({ remote, hosts: pinned, ...own })).toEqual({});
-        expect(yield* forCheckout({ remote, hosts: ruled, ...own })).toEqual(asWork);
-        yield* Effect.flip(forCheckout({ remote, hosts: ruled, signedOut: true, ...own }));
-      }
-    }),
+  it.effect(
+    "lets the agent's own, the server's or a saved token outrank a pinned login, never a rule",
+    () =>
+      Effect.gen(function* () {
+        for (const own of [
+          { options: { ownToken: true } },
+          { server: { GH_TOKEN: "from-env" } },
+          { savedToken: true },
+        ]) {
+          expect(yield* forCheckout({ remote, hosts: pinned, ...own })).toEqual({});
+          expect(yield* forCheckout({ remote, hosts: ruled, ...own })).toEqual(asWork);
+          yield* Effect.flip(forCheckout({ remote, hosts: ruled, signedOut: true, ...own }));
+        }
+        const gitRuns: Array<string> = [];
+        yield* forCheckout({ remote, hosts: pinned, options: { ownToken: true }, gitRuns });
+        expect(gitRuns).toEqual([]);
+      }),
   );
 });

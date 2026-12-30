@@ -147,6 +147,17 @@ describe("GitHubCredentials", () => {
     vi.unstubAllEnvs();
   });
 
+  it.effect("finds a repository's rule however the caller spells the repository", () => {
+    const { layer } = harness({ "github.com": { repositories: { "acme/web": "work" } } });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      for (const repository of ["acme/web", " Acme/Web ", "github.com/acme/web", "acme//web/"]) {
+        expect((yield* credentials.get("github.com", repository)).account).toBe("work");
+        expect(yield* credentials.hasRule("github.com", repository)).toBe(true);
+      }
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("lets an environment token win over a pinned account, as gh does", () => {
     vi.stubEnv("GH_TOKEN", "from-env");
     const { layer, calls } = harness({ "github.com": { account: "work" } });

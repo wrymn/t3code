@@ -10,6 +10,7 @@ import {
   hostAccountFor,
 } from "@t3tools/source-control-core/shared/definition";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
 import * as GitHubClient from "../shared/definition.ts";
@@ -24,22 +25,20 @@ const NONE: Readonly<Record<string, Redacted.Redacted<string>>> = {};
 const hasRules = ({ owners = {}, repositories = {} }: HostAccountChoice) =>
   Object.keys(owners).length > 0 || Object.keys(repositories).length > 0;
 
-const UNIDENTIFIED =
-  "Git did not say which repository this is, so its GitHub account is unknown. Try again.";
-
 const unavailable = (detail: string) => (cause: unknown) =>
   new SourceControlAccountUnavailableError({ detail, cause });
 
 /**
  * `GH_TOKEN` for the login Settings choose; without one an agent's `gh` acts as its active login,
  * so an unavailable choice fails. Only on github.com and GHE.com: gh sends `GH_TOKEN` to any such
- * host a command names. A saved token is never handed over; the chosen login is, in its place.
+ * host a command names. A saved token is never handed over.
  */
 export const make = Effect.gen(function* () {
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
   const credentials = yield* GitHubCredentials.GitHubCredentials;
   const environment = yield* HostProcess.Environment;
 
+  /** None when Git could not say; empty where there is no repository. */
   const gitRead = (cwd: string, args: ReadonlyArray<string>) =>
     sourceControlHost.process
       .run({
@@ -47,36 +46,28 @@ export const make = Effect.gen(function* () {
         command: "git",
         args,
         cwd,
+        env: { LC_ALL: "C" },
         allowNonZeroExit: true,
         timeoutMs: 5_000,
       })
       .pipe(
-        Effect.map((result) => (result.exitCode === 0 ? result.stdout : "")),
-        Effect.mapError(unavailable(UNIDENTIFIED)),
+        Effect.option,
+        Effect.map(
+          Option.flatMap((result) =>
+            result.exitCode === 0
+              ? Option.some(result.stdout)
+              : /not a git repository/iu.test(result.stderr)
+                ? Option.some("")
+                : Option.none(),
+          ),
+        ),
       );
-
-  /** The repository `gh` would act on in `cwd`: GH_REPO, then the remotes. */
-  const repositoryOf = Effect.fnUntraced(function* (cwd: string) {
-    const defaultHost = (environment.GH_HOST ?? "github.com").toLowerCase();
-    const override = environment.GH_REPO?.trim();
-    const fromEnvironment = override ? parseGitHubRepositorySelector(override, defaultHost) : null;
-    if (fromEnvironment !== null) return fromEnvironment;
-    const [remotes, resolved] = yield* Effect.all(
-      [
-        gitRead(cwd, ["remote", "-v"]),
-        gitRead(cwd, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
-      ],
-      { concurrency: 2 },
-    );
-    return resolveGitHubRepository({ remotes, resolved, hostHint: undefined, defaultHost }).locator;
-  });
 
   return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (
     cwd: string,
     {
       destinations = [],
-      project,
-      unidentified = false,
+      project = Effect.succeed(null),
       ownToken = false,
       ignored,
     }: AgentEnvironmentOptions = {},
@@ -97,32 +88,57 @@ export const make = Effect.gen(function* () {
       ),
     );
     // Runs on every turn start: don't spawn git unless a chosen login could apply.
-    const mayApply = Object.entries(hosts).some(
-      ([host, choice]) =>
-        GitHubCredentials.isGitHubDotCom(host) &&
-        (choice.account !== undefined || hasRules(choice)),
+    const choices = Object.entries(hosts).flatMap(([host, choice]) =>
+      GitHubCredentials.isGitHubDotCom(host) ? [choice] : [],
     );
-    if (!mayApply) return NONE;
-    if (unidentified && Object.values(hosts).some(hasRules)) {
-      return yield* new SourceControlAccountUnavailableError({ detail: UNIDENTIFIED });
+    const ruled = choices.some(hasRules);
+    if (!ruled && (ownToken || choices.every(({ account }) => account === undefined))) return NONE;
+    const [known, remotes, resolved] = yield* Effect.all(
+      [
+        project.pipe(Effect.option),
+        gitRead(cwd, ["remote", "-v"]),
+        gitRead(cwd, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
+      ],
+      { concurrency: 3 },
+    );
+    if (ruled && (Option.isNone(known) || Option.isNone(remotes))) {
+      return yield* new SourceControlAccountUnavailableError({
+        detail:
+          "Git did not say which repository this is, so its GitHub account is unknown. Try again.",
+      });
     }
-    const locator = yield* repositoryOf(cwd);
+    const listed = Option.getOrNull(known);
+    const defaultHost = (environment.GH_HOST ?? "github.com").toLowerCase();
     // Settings key a project's rule by the repository T3 Code lists it as, which gh can read
     // differently: behind an SSH host alias, or where GH_REPO names another repository.
     const checkout = [
-      ...(project === undefined ? [] : [project]),
-      ...(locator === null
-        ? []
-        : [{ host: locator.host, repository: `${locator.owner}/${locator.name}` }]),
+      ...(listed === null ? [] : [listed]),
+      ...[
+        parseGitHubRepositorySelector(environment.GH_REPO?.trim() ?? "", defaultHost),
+        resolveGitHubRepository({
+          remotes: Option.getOrElse(remotes, () => ""),
+          resolved: Option.getOrElse(resolved, () => ""),
+          hostHint: undefined,
+          defaultHost,
+        }).locator,
+      ].flatMap((locator) =>
+        locator === null
+          ? []
+          : [{ host: locator.host, repository: `${locator.owner}/${locator.name}` }],
+      ),
     ];
     const targetFor = (repositories: ReadonlyArray<(typeof checkout)[number]>) => {
-      const candidates = repositories.flatMap(({ host, repository }) => {
-        const chosen = GitHubCredentials.isGitHubDotCom(host)
+      const candidates = repositories.map(({ host, repository }) => ({
+        host,
+        repository,
+        chosen: GitHubCredentials.isGitHubDotCom(host)
           ? hostAccountFor(hosts[host], repository)
-          : undefined;
-        return chosen === undefined ? [] : [{ host, repository, ...chosen }];
-      });
-      return candidates.find(({ ruled }) => ruled) ?? (ownToken ? undefined : candidates.at(0));
+          : undefined,
+      }));
+      // Any of them may have a rule; the host's default account is only about the first.
+      const picked =
+        candidates.find(({ chosen }) => chosen?.ruled) ?? (ownToken ? undefined : candidates[0]);
+      return picked?.chosen && { ...picked, ...picked.chosen };
     };
     const targets =
       destinations.length === 0
@@ -138,12 +154,19 @@ export const make = Effect.gen(function* () {
         detail: `This remote pushes to several repositories, and ${target.repository} uses the GitHub account ${target.account} while another does not. Push to them separately, or choose one account for all of them in Settings → Source control & issues.`,
       });
     }
-    // The agent inherits the server's own token, which outranks a pinned account but not a rule.
-    if (
-      target === undefined ||
-      (!target.ruled && GitHubCredentials.environmentToken(target.host, environment) !== null)
-    ) {
-      return NONE;
+    if (target === undefined) return NONE;
+    // The server's own token, which the agent inherits, and a saved one, which it is never given,
+    // both outrank the host's default account but not a rule.
+    if (!target.ruled) {
+      const saved = yield* credentials
+        .saved(target.host, target.repository)
+        .pipe(Effect.orElseSucceed(Option.none));
+      if (
+        Option.isSome(saved) ||
+        GitHubCredentials.environmentToken(target.host, environment) !== null
+      ) {
+        return NONE;
+      }
     }
     if (ignored !== undefined && (yield* ignored)) {
       // The host's default account restricts no repository to itself, as a rule does.

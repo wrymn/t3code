@@ -216,6 +216,10 @@ export class GitHubCredentials extends Context.Service<
   }
 >()("@t3tools/source-control-github/server/GitHubCredentials") {}
 
+/** API calls take the last two segments of a repository, so its rule is looked up by those too. */
+const accountFor = (choice: Parameters<typeof hostAccountFor>[0], repository?: string | null) =>
+  hostAccountFor(choice, repository?.trim().split("/").filter(Boolean).slice(-2).join("/"));
+
 const HOSTNAME =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d{1,5})?$/;
 
@@ -437,7 +441,7 @@ export const make = Effect.gen(function* () {
     if (!isGitHubHost(host)) return yield* new GitHubNotSignedInError({ host });
     const choice = yield* hostChoice(host);
     if (choice?.enabled === false) return yield* new GitHubHostDisabledError({ host });
-    const chosen = hostAccountFor(choice, repository);
+    const chosen = accountFor(choice, repository);
     if (chosen?.ruled === true) {
       return Option.some<GitHubCredential>(yield* Cache.get(cache, cacheKey(host, chosen)));
     }
@@ -455,20 +459,20 @@ export const make = Effect.gen(function* () {
     get: Effect.fn("GitHubCredentials.get")(function* (rawHost, repository, options) {
       const host = normalizeHost(rawHost);
       if (options?.loginOnly === true && isGitHubHost(host)) {
-        const chosen = hostAccountFor(yield* hostChoice(host), repository);
+        const chosen = accountFor(yield* hostChoice(host), repository);
         return yield* Cache.get(cache, cacheKey(host, chosen && { ...chosen, ruled: true }));
       }
       const fromSettings = yield* saved(host, repository);
       if (Option.isSome(fromSettings)) return fromSettings.value;
       return yield* Cache.get(
         cache,
-        cacheKey(host, hostAccountFor(yield* hostChoice(host), repository)),
+        cacheKey(host, accountFor(yield* hostChoice(host), repository)),
       );
     }),
     saved,
     hasRule: Effect.fn("GitHubCredentials.hasRule")((host, repository) =>
       hostChoice(normalizeHost(host)).pipe(
-        Effect.map((choice) => hostAccountFor(choice, repository)?.ruled === true),
+        Effect.map((choice) => accountFor(choice, repository)?.ruled === true),
         Effect.orElseSucceed(() => true),
       ),
     ),
