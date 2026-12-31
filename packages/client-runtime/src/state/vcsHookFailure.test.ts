@@ -80,6 +80,7 @@ const result: GitRunStackedActionResult = {
 function session(client: WsRpcProtocolClient): RpcSession {
   return {
     client,
+    socketOpened: Effect.void,
     initialConfig: Effect.never,
     subscribeServerConfig: (input = {}) => client.subscribeServerConfig(input),
     ready: Effect.void,
