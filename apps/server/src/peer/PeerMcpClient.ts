@@ -92,6 +92,10 @@ type TransportLoss = typeof TransportLoss.Type;
 const NOT_RUN = "The call did not run there.";
 const MAY_HAVE_RUN = "The call may still have run there.";
 
+/** Whether the tool request left, so the peer can have run it without this side hearing back. */
+const mayHaveRun = (loss: TransportLoss) =>
+  loss.kind === "replyLost" || (loss.kind === "gateway" && loss.toolRequestSent);
+
 /** What happened and whether the call can have run there, in words a user reads too. */
 const diagnose = (loss: TransportLoss) => {
   switch (loss.kind) {
@@ -111,7 +115,7 @@ const advise = (loss: TransportLoss) => {
   if (loss.kind === "unreachable") {
     return "Retrying right away rarely helps: go on with other work and try again later, or tell the user it is unreachable.";
   }
-  return loss.kind === "replyLost" || (loss.kind === "gateway" && loss.toolRequestSent)
+  return mayHaveRun(loss)
     ? "Retry a read once. Do not repeat a send or launch unless reading there shows it did not arrive; if you cannot tell, tell the user the outcome is unknown."
     : "Retry once in a moment; if it fails again, tell the user instead of retrying.";
 };
@@ -136,6 +140,9 @@ export class PeerTransportFailure extends OrchestratorMcpFailure.extend<PeerTran
   }
   get diagnosis() {
     return diagnose(this.loss);
+  }
+  get mayHaveRun() {
+    return mayHaveRun(this.loss);
   }
 }
 export const isPeerTransportFailure = Schema.is(PeerTransportFailure);

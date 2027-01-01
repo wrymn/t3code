@@ -27,6 +27,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
@@ -639,6 +640,7 @@ const makeLinkedProbeServer = () => {
   const layerPeerForwarding = PeerForwarding.layer.pipe(
     Layer.provide(layerPeerClient),
     Layer.provide(layerThreads),
+    Layer.provide(FetchHttpClient.layer),
   );
   return McpHttpServer.toolkitRegistration(
     LinkedProbeToolkit,

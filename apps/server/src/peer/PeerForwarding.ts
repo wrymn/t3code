@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptInput,
@@ -21,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
+import * as PendingUploadOwners from "../assets/PendingUploadOwners.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
@@ -33,6 +35,7 @@ import {
   validateThreadWaitTimeoutMs,
 } from "../mcp/threadAccess.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as LaunchImages from "./LaunchImages.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 
@@ -130,6 +133,7 @@ const make = Effect.gen(function* () {
   const crypto = yield* Digest.Digest;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const environment = yield* ServerEnvironment.ServerEnvironment;
+  const launchImages = yield* LaunchImages.make;
 
   /**
    * The caller's own limits and thread, which travel with every forwarded call: the peer sees only the
@@ -193,13 +197,6 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
     yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
-    // A pending upload lives here, so it cannot go with the call.
-    if (Array.isArray(args.attachments) && args.attachments.length > 0) {
-      return yield* new OrchestratorMcpFailure({
-        code: "invalid_request",
-        message: "A launch in a linked environment cannot carry attachments yet.",
-      });
-    }
     if (typeof args.clientRequestId === "string") {
       args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
     }
@@ -212,15 +209,33 @@ const make = Effect.gen(function* () {
             threadId: caller.id,
             title: caller.title,
           };
-    return yield* peers.call({
-      environmentId,
-      tool: toolName,
-      questionCursor,
-      arguments: args,
-      limits,
-      ...(sender === undefined ? {} : { sender }),
-      success: success as Schema.Decoder<A>,
-    });
+    const callPeer = <S extends Schema.Decoder<unknown>>(
+      tool: string,
+      input: Record<string, unknown>,
+      result: S,
+    ) =>
+      peers.call({
+        environmentId,
+        tool,
+        questionCursor,
+        arguments: input,
+        limits,
+        ...(sender === undefined ? {} : { sender }),
+        success: result,
+      });
+    const run = (input: Record<string, unknown>) =>
+      callPeer(toolName, input, success as Schema.Decoder<A>);
+    const { attachments } = params as { readonly attachments?: ReadonlyArray<ChatAttachment> };
+    if (attachments === undefined || attachments.length === 0) return yield* run(args);
+    return yield* launchImages.carry(
+      {
+        owner: McpInvocationContext.pendingUploadOwner(scope),
+        environmentId,
+        attachments,
+        callPeer,
+      },
+      (uploaded) => run({ ...args, attachments: uploaded }),
+    );
   });
 
   const readThread: PeerForwarding["Service"]["readThread"] = (scope, environmentId, input) =>
@@ -336,4 +351,6 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(PeerForwarding, make);
+export const layer = Layer.effect(PeerForwarding, make).pipe(
+  Layer.provide(PendingUploadOwners.layer),
+);
