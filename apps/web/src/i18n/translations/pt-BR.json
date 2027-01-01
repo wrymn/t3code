@@ -1187,8 +1187,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " de ", ["total"], " agente trabalhando"], "other": [["live"], " de ", ["total"], " agentes trabalhando"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agente concluído"], "other": [["count"], " agentes concluídos"] }]],
   "7ac271fd763812bc": "Mensagem na fila",
   "45fefda8ed839d5d": "Não foi possível sincronizar a thread.",
   "da591440b6b0d949": "Não foi possível carregar a atividade anterior.",
@@ -7663,7 +7661,6 @@
   "159a22a3fe191ef2": "Não foi possível copiar a versão",
   "e747678bca485d48": ["Copiar versão ", ["version"]],
   "18040c4f55f3b533": "Versão",
-  "fd1d2853467e6195": "Copiar versão",
   "c1700d02d01e7577": "Pesquisar no ACP Registry",
   "63d9d513f86087ec": "Pesquisar agentes…",
   "c7cec4c4386e7d75": "Pesquisando no ACP Registry.",
@@ -13150,7 +13147,6 @@
   "2da3572558e5c856": "Mudar",
   "eba18fc603437205": ["Voltar ", ["provider"], " para a conexão do ChatGPT?"],
   "01a382db3895412a": ["Compacte threads em segundo plano para evitar pausas (", ["providers"], ")."],
-  "d8bb2665ca5ebee9": "Slop",
   "cecfa113874fcc15": "Disponível · Relay online",
   "239a8083dfb963d2": "Não está neste dispositivo",
   "f2435b5aff67d882": "O relay está offline.",
@@ -13281,5 +13277,21 @@
   "b6a3887f9f88accc": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sem permissão para alterar",
-  "2b2a670d42a82cb0": "Desativado"
+  "2b2a670d42a82cb0": "Desativado",
+  "859221343f0df9b3": "MUITO PRELIMINAR, CUIDADO",
+  "b13c63b71d95f74c": "Salve ou cancele a edição atual para editar outra mensagem",
+  "5fb7334533a92221": "Arquivo muito grande. Tente usar um arquivo menor.",
+  "34a48077ac17fa02": "Espaço em disco insuficiente. Libere espaço no servidor e tente novamente.",
+  "efd34a6dc18c92d0": "Não é possível ativar a habilidade sem iniciar um novo turno",
+  "2182c7f2aee573b4": "Este provedor não permite enviar habilidades em uma mensagem de direcionamento.",
+  "64bfe794bd8e034c": "Parar turno e enviar",
+  "28897dbb50d56dd9": "Manter na fila",
+  "eab743bce3abce63": "Rascunho não salvo",
+  "c0397fa1652367e5": "O armazenamento pode estar cheio. Copie seu texto antes de recarregar ou fechar o T3 Code.",
+  "db403fb62a8e472f": "Reconecte-o ou escolha outro local para transcrever nas Configurações de voz.",
+  "f67b21529215df98": "Copiar versão",
+  "22ff9f071eaa84b1": "Esta thread está aguardando uma aprovação ou resposta a uma pergunta. Responda antes de concluí-la.",
+  "5513b9b073717b6a": "Esta thread ainda está em execução. Pare-a antes de concluí-la.",
+  "df01d5f7dda1f185": "Esta thread tem uma mensagem na fila. Envie-a ou remova-a da fila antes de concluí-la.",
+  "82339f75928d3421": "Esta thread ainda está executando agentes ou comandos em segundo plano, e concluí-la os encerraria. Aguarde a conclusão, abra a thread para pará-los ou adie-a."
 }
