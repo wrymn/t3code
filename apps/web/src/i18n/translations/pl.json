@@ -1522,8 +1522,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "few": [["live"], " z ", ["total"], " agentów pracuje"], "many": [["live"], " z ", ["total"], " agentów pracuje"], "one": [["live"], " z ", ["total"], " agenta pracuje"], "other": [["live"], " z ", ["total"], " agentów pracuje"] }]],
-  "fdef871fce25764a": [["count", "plural", { "few": [["count"], " agenci gotowi"], "many": [["count"], " agentów gotowych"], "one": [["count"], " agent gotowy"], "other": [["count"], " agentów gotowych"] }]],
   "7ac271fd763812bc": "Wiadomość w kolejce",
   "45fefda8ed839d5d": "Nie udało się zsynchronizować wątku.",
   "da591440b6b0d949": "Nie udało się wczytać wcześniejszej aktywności.",
@@ -8362,7 +8360,6 @@
   "159a22a3fe191ef2": "Nie udało się skopiować wersji",
   "e747678bca485d48": ["Kopiuj wersję ", ["version"]],
   "18040c4f55f3b533": "Wersja",
-  "fd1d2853467e6195": "Kopiuj wersję",
   "c1700d02d01e7577": "Szukaj w rejestrze ACP",
   "63d9d513f86087ec": "Szukaj agentów…",
   "c7cec4c4386e7d75": "Przeszukiwanie rejestru ACP.",
@@ -14171,7 +14168,6 @@
   "e093287cf174e3bb": "Brak uprawnień do zmiany",
   "2b2a670d42a82cb0": "Wyłączone",
   "01a382db3895412a": ["Kompaktuj wątki w tle, aby uniknąć przestojów (", ["providers"], ")."],
-  "d8bb2665ca5ebee9": "Slop",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Zgłoszenia zmian w stosie", "mr": "Merge requesty w stosie", "other": "Pull requesty w stosie" }], ": ", ["count"]],
   "14068ea29f98b30d": [["term", "select", { "cr": "Zgłoszenia zmian", "mr": "Merge requesty", "other": "Pull requesty" }], ": ", ["count"]],
   "b5fa95a459dfe3be": "Plik nie jest prawidłową listą JSON, więc używane są skróty domyślne.",
@@ -14207,5 +14203,21 @@
   "288053c2606e44d6": "Zwijaj krótkie aktualizacje podagentów i PR, gdy pojawi się nowsza odpowiedź.",
   "1e9a035939d073a1": "Otwieraj dowolny wątek w osobnym oknie z nagłówka lub menu kontekstowego.",
   "9690c2d52c75b8dc": "Pozwól gościom oglądać i proponować wiadomości. Zaloguj się do T3 Connect, aby włączyć.",
-  "c3bfffbc4ec4132e": "Pozwól gościom oglądać i proponować wiadomości."
+  "c3bfffbc4ec4132e": "Pozwól gościom oglądać i proponować wiadomości.",
+  "859221343f0df9b3": "BARDZO WCZESNY ETAP, OSTRZEGAMY",
+  "b13c63b71d95f74c": "Zapisz lub anuluj bieżącą edycję, aby edytować inną wiadomość",
+  "5fb7334533a92221": "Plik jest za duży. Spróbuj użyć mniejszego pliku.",
+  "34a48077ac17fa02": "Za mało miejsca na dysku. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "efd34a6dc18c92d0": "Nie można użyć umiejętności bez rozpoczęcia nowej tury",
+  "2182c7f2aee573b4": "Ten dostawca nie pozwala wysyłać umiejętności w wiadomości sterującej.",
+  "64bfe794bd8e034c": "Zatrzymaj turę i wyślij",
+  "28897dbb50d56dd9": "Zostaw w kolejce",
+  "eab743bce3abce63": "Nie zapisano wersji roboczej",
+  "c0397fa1652367e5": "Pamięć może być pełna. Skopiuj tekst, zanim odświeżysz lub zamkniesz T3 Code.",
+  "db403fb62a8e472f": "Połącz ponownie lub wybierz inne miejsce transkrypcji w Ustawieniach głosu.",
+  "f67b21529215df98": "Kopiuj wersję",
+  "22ff9f071eaa84b1": "Ten wątek czeka na zatwierdzenie lub odpowiedź na pytanie. Odpowiedz przed jego dokończeniem.",
+  "5513b9b073717b6a": "Ten wątek nadal działa. Zatrzymaj go przed jego dokończeniem.",
+  "df01d5f7dda1f185": "Ten wątek ma wiadomość w kolejce. Wyślij ją lub usuń z kolejki przed jego dokończeniem.",
+  "82339f75928d3421": "Ten wątek nadal uruchamia agentów lub polecenia w tle, a jego dokończenie je zakończy. Poczekaj na ich zakończenie, otwórz wątek, aby je zatrzymać, lub zamiast tego go uśpij."
 }

@@ -1176,8 +1176,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " agent sur ", ["total"], " en cours"], "other": [["live"], " agents sur ", ["total"], " en cours"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agent terminé"], "other": [["count"], " agents terminés"] }]],
   "7ac271fd763812bc": "Message en file d’attente",
   "45fefda8ed839d5d": "Impossible de synchroniser le fil.",
   "da591440b6b0d949": "Impossible de charger l’activité antérieure.",
@@ -7754,7 +7752,6 @@
   "159a22a3fe191ef2": "Impossible de copier la version",
   "e747678bca485d48": ["Copier la version ", ["version"]],
   "18040c4f55f3b533": "Version",
-  "fd1d2853467e6195": "Copier la version",
   "c1700d02d01e7577": "Rechercher dans l’ACP Registry",
   "63d9d513f86087ec": "Rechercher des agents…",
   "c7cec4c4386e7d75": "Recherche dans l’ACP Registry.",
@@ -13357,7 +13354,6 @@
   "e093287cf174e3bb": "Pas d'autorisation de le modifier",
   "2b2a670d42a82cb0": "Désactivé",
   "01a382db3895412a": ["Compacte les fils en arrière-plan pour éviter les pauses (", ["providers"], ")."],
-  "d8bb2665ca5ebee9": "Slop",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Demandes de modification dans la pile", "mr": "Merge requests dans la pile", "other": "Pull requests dans la pile" }], " : ", ["count"]],
   "14068ea29f98b30d": [["term", "select", { "cr": "Demandes de modification", "mr": "Merge requests", "other": "Pull requests" }], " : ", ["count"]],
   "b5fa95a459dfe3be": "Le fichier n’est pas une liste JSON valide, les raccourcis par défaut sont donc utilisés.",
@@ -13393,5 +13389,21 @@
   "288053c2606e44d6": "Replie les courtes mises à jour de sous-agents et de PR dès qu'une réponse plus récente arrive.",
   "1e9a035939d073a1": "Ouvre n'importe quel fil dans sa propre fenêtre depuis l'en-tête ou le menu contextuel.",
   "9690c2d52c75b8dc": "Laisse les invités regarder et suggérer des messages. Connectez-vous à T3 Connect pour activer.",
-  "c3bfffbc4ec4132e": "Laisse les invités regarder et suggérer des messages."
+  "c3bfffbc4ec4132e": "Laisse les invités regarder et suggérer des messages.",
+  "859221343f0df9b3": "TRÈS PRÉLIMINAIRE, ATTENTION",
+  "b13c63b71d95f74c": "Enregistrez ou annulez la modification en cours pour modifier un autre message",
+  "5fb7334533a92221": "Fichier trop volumineux. Essayez un fichier plus petit.",
+  "34a48077ac17fa02": "Espace disque insuffisant. Libérez de l’espace sur le serveur et réessayez.",
+  "efd34a6dc18c92d0": "Impossible d’activer la compétence sans démarrer un nouveau tour",
+  "2182c7f2aee573b4": "Ce fournisseur ne permet pas d’envoyer des compétences dans un message de réorientation.",
+  "64bfe794bd8e034c": "Arrêter le tour et envoyer",
+  "28897dbb50d56dd9": "Garder en attente",
+  "eab743bce3abce63": "Brouillon non enregistré",
+  "c0397fa1652367e5": "Le stockage est peut-être plein. Copiez votre texte avant de recharger ou de fermer T3 Code.",
+  "db403fb62a8e472f": "Reconnectez-le ou choisissez un autre emplacement de transcription dans les Paramètres vocaux.",
+  "f67b21529215df98": "Copier la version",
+  "22ff9f071eaa84b1": "Ce fil attend une approbation ou une question. Répondez-y avant de le clore.",
+  "5513b9b073717b6a": "Ce fil est encore en cours d’exécution. Arrêtez-le avant de le clore.",
+  "df01d5f7dda1f185": "Ce fil a un message en file d’attente. Envoyez-le ou retirez-le de la file d’attente avant de le clore.",
+  "82339f75928d3421": "Ce fil exécute encore des agents ou des commandes en arrière-plan, et le clore y mettrait fin. Attendez qu’ils se terminent, ouvrez le fil pour les arrêter ou reportez-le plutôt."
 }
