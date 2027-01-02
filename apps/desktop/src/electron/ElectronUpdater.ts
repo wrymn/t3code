@@ -425,6 +425,8 @@ const makeFork = (fork: ForkUpdater.ForkUpdater) =>
         catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
       });
     }),
+    // Squirrel has no ZIP to stage for a local rebuild, so upstream's step would only time out.
+    prepareInstall: Effect.void,
     quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
       isSilent,
       isForceRunAfter,
