@@ -13181,5 +13181,10 @@
   "12c4950da9296d23": "Stäng appar som agenter öppnat",
   "5148c4a6f972fd74": "På en Mac stängs appar som en Claude-agent har öppnat, till exempel Unity Editor, när tråden markeras som klar eller sessionen tar slut. Ändringar som inte sparats i dem går förlorade. Andra agenter lämnar alltid appar öppna.",
   "78b8095f64f2511d": "Återställ stängning av appar som agenter öppnat till standard",
-  "0d314bae6b1987ff": "macos app unity editor avsluta stäng döda klar behåll öppen"
+  "0d314bae6b1987ff": "macos app unity editor avsluta stäng döda klar behåll öppen",
+  "4c0be21add667f08": "Fler sammanslagningsalternativ",
+  "b19ac66dac03e566": [["method"], ", ta sedan bort grenen"],
+  "0a622a3765e47946": "Tar bort källgrenen på värden när sammanslagningen är klar.",
+  "dc670002fec32535": "Sammanslagen, men grenen behölls",
+  "9df0e99fdf57c2ed": "Om sammanslagningen köades, ta bort grenen från åtgärdsmenyn när den är klar."
 }

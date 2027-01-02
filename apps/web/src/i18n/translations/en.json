@@ -12907,5 +12907,10 @@
   "12c4950da9296d23": "Close apps agents opened",
   "5148c4a6f972fd74": "On a Mac, close apps a Claude agent opened, such as the Unity Editor, when its thread settles or its session ends. Unsaved changes in them are lost. Other agents always leave apps open.",
   "78b8095f64f2511d": "Reset close apps agents opened to default",
-  "0d314bae6b1987ff": "macos app unity editor quit kill settle keep open"
+  "0d314bae6b1987ff": "macos app unity editor quit kill settle keep open",
+  "4c0be21add667f08": "More merge options",
+  "b19ac66dac03e566": [["method"], ", then delete branch"],
+  "0a622a3765e47946": "Deletes the source branch on the host once the merge lands.",
+  "dc670002fec32535": "Merged, but the branch was kept",
+  "9df0e99fdf57c2ed": "If the merge was queued, delete the branch from the actions menu once it lands."
 }

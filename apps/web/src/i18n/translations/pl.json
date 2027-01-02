@@ -14308,5 +14308,10 @@
   "12c4950da9296d23": "Zamykaj aplikacje otwarte przez agentów",
   "5148c4a6f972fd74": "Na Macu zamyka aplikacje otwarte przez agenta Claude, takie jak Unity Editor, gdy jego wątek zostanie dokończony lub sesja się zakończy. Niezapisane w nich zmiany przepadną. Inni agenci zawsze zostawiają aplikacje otwarte.",
   "78b8095f64f2511d": "Przywróć domyślne zamykanie aplikacji otwartych przez agentów",
-  "0d314bae6b1987ff": "macos aplikacja unity editor zamknij zakończ zabij dokończ zostaw otwarte"
+  "0d314bae6b1987ff": "macos aplikacja unity editor zamknij zakończ zabij dokończ zostaw otwarte",
+  "dc670002fec32535": "Scalono, ale gałąź została zachowana",
+  "9df0e99fdf57c2ed": "Jeśli scalenie trafiło do kolejki, usuń gałąź z menu akcji, gdy się zakończy.",
+  "4c0be21add667f08": "Więcej opcji scalania",
+  "b19ac66dac03e566": [["method"], ", potem usuń gałąź"],
+  "0a622a3765e47946": "Usuwa gałąź źródłową na hoście, gdy scalenie się zakończy."
 }

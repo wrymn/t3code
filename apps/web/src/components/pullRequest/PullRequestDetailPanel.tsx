@@ -1022,6 +1022,7 @@ export function PullRequestDetailPanel({
     action: PullRequestAction,
     method?: PullRequestMergeMethod,
     updateMethod?: PullRequestUpdateMethod,
+    failureCopy?: { readonly title: string; readonly hint: string },
   ) => {
     onActed?.(action, "sent");
     const result = await runAction({
@@ -1044,8 +1045,12 @@ export function PullRequestDetailPanel({
           : actionFailureHints(changeRequestTermKind(terminology), resolve)[action];
       toastManager.add({
         type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology), resolve)[action],
-        description: readableFailure(failure, hint),
+        title:
+          failureCopy?.title ??
+          actionFailureLabels(changeRequestTermKind(terminology), resolve)[action],
+        description: failureCopy
+          ? `${failureCopy.hint} ${readableFailure(failure, "")}`.trim()
+          : readableFailure(failure, hint),
       });
       // A refused merge usually means new commits, so show what the host has now.
       if (action === "merge" || action === "enable-auto-merge") refreshDetail();
@@ -1706,6 +1711,17 @@ export function PullRequestDetailPanel({
     );
     if (confirmed) void perform("delete-branch");
   };
+  const canDeleteBranchAfterMerge =
+    detail?.capabilities.deleteBranch === true && can("delete-branch");
+  const mergeAndDeleteBranch = async () => {
+    if (!(await perform("merge", selectedMergeMethod))) return;
+    setPendingAction("delete-branch");
+    // A merge queue accepts the merge but keeps the PR open, so the host refuses the deletion.
+    await finishAction("delete-branch", undefined, undefined, {
+      title: gt`Merged, but the branch was kept`,
+      hint: gt`If the merge was queued, delete the branch from the actions menu once it lands.`,
+    });
+  };
   const showsApproveWorkflows = !checksStale && can("approve-workflows");
   const checksSummary = checksStale
     ? checksState === null
@@ -1911,6 +1927,7 @@ export function PullRequestDetailPanel({
                 statePresentation={statePresentation}
                 pendingAction={pendingAction}
                 perform={perform}
+                mergeAndDeleteBranch={canDeleteBranchAfterMerge ? mergeAndDeleteBranch : null}
                 resolveConflicts={resolveConflictsControl}
               />
               {checkoutControl}

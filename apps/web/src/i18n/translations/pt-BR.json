@@ -13395,5 +13395,10 @@
   "12c4950da9296d23": "Fechar apps abertos por agentes",
   "5148c4a6f972fd74": "Em um Mac, fecha os apps que um agente do Claude abriu, como o Unity Editor, quando a thread é concluída ou a sessão termina. As alterações não salvas neles são perdidas. Outros agentes sempre deixam os apps abertos.",
   "78b8095f64f2511d": "Redefinir o fechamento de apps abertos por agentes para o padrão",
-  "0d314bae6b1987ff": "macos app unity editor fechar encerrar matar concluir manter aberto"
+  "0d314bae6b1987ff": "macos app unity editor fechar encerrar matar concluir manter aberto",
+  "4c0be21add667f08": "Mais opções de mesclagem",
+  "b19ac66dac03e566": [["method"], " e depois excluir a branch"],
+  "0a622a3765e47946": "Exclui a branch de origem no host assim que a mesclagem for concluída.",
+  "dc670002fec32535": "Mesclado, mas a branch foi mantida",
+  "9df0e99fdf57c2ed": "Se a mesclagem entrou na fila, exclua a branch pelo menu de ações quando ela for concluída."
 }

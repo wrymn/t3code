@@ -13441,5 +13441,10 @@
   "12c4950da9296d23": "Cerrar las apps abiertas por agentes",
   "5148c4a6f972fd74": "En un Mac, cierra las apps que abrió un agente de Claude, como Unity Editor, cuando su hilo se resuelve o termina su sesión. Se pierden los cambios sin guardar en ellas. Los demás agentes siempre dejan las apps abiertas.",
   "78b8095f64f2511d": "Restablecer el cierre de apps abiertas por agentes",
-  "0d314bae6b1987ff": "macos app unity editor cerrar salir matar resolver mantener abierta"
+  "0d314bae6b1987ff": "macos app unity editor cerrar salir matar resolver mantener abierta",
+  "4c0be21add667f08": "Más opciones de fusión",
+  "b19ac66dac03e566": [["method"], " y luego eliminar la rama"],
+  "0a622a3765e47946": "Elimina la rama de origen en el host cuando se complete la fusión.",
+  "dc670002fec32535": "Fusionado, pero se conservó la rama",
+  "9df0e99fdf57c2ed": "Si la fusión quedó en cola, elimina la rama desde el menú de acciones cuando se complete."
 }

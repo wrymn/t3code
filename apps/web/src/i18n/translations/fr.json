@@ -13494,5 +13494,10 @@
   "12c4950da9296d23": "Fermer les apps ouvertes par les agents",
   "5148c4a6f972fd74": "Sur un Mac, ferme les apps ouvertes par un agent Claude, comme Unity Editor, lorsque son fil est clos ou que sa session se termine. Les modifications non enregistrées y sont perdues. Les autres agents laissent toujours les apps ouvertes.",
   "78b8095f64f2511d": "Réinitialiser la fermeture des apps ouvertes par les agents",
-  "0d314bae6b1987ff": "macos app unity editor quitter fermer tuer clore garder ouverte"
+  "0d314bae6b1987ff": "macos app unity editor quitter fermer tuer clore garder ouverte",
+  "4c0be21add667f08": "Plus d’options de fusion",
+  "b19ac66dac03e566": [["method"], ", puis supprimer la branche"],
+  "0a622a3765e47946": "Supprime la branche source sur l’hébergeur une fois la fusion effectuée.",
+  "dc670002fec32535": "Fusionné, mais la branche a été conservée",
+  "9df0e99fdf57c2ed": "Si la fusion a été mise en file d’attente, supprimez la branche depuis le menu d’actions une fois la fusion effectuée."
 }

@@ -13,6 +13,7 @@ import {
   GitBranchIcon,
   MessageSquareIcon,
   PlayIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { useMessages, msg, Select, T, useGT } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
@@ -25,6 +26,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Group, GroupSeparator } from "../ui/group";
 import {
   Menu,
   MenuItem,
@@ -231,6 +233,7 @@ export function PullRequestPrimaryAction({
   statePresentation,
   pendingAction,
   perform,
+  mergeAndDeleteBranch,
   resolveConflicts,
 }: {
   pullRequestKey: string;
@@ -244,6 +247,8 @@ export function PullRequestPrimaryAction({
   statePresentation: ReturnType<typeof resolvePullRequestState> | null;
   pendingAction: PullRequestAction | null;
   perform: PerformPullRequestAction;
+  /** Present when the host lets this viewer delete the source branch after merging. */
+  mergeAndDeleteBranch: (() => Promise<void>) | null;
   resolveConflicts: ReactNode;
 }) {
   const gt = useGT();
@@ -355,9 +360,9 @@ export function PullRequestPrimaryAction({
           label={gt`${{ label: armedAutoMergeLabel }}: the host will merge this on its own once its requirements are met`}
         />
       ) : primaryAction === "merge" ? (
-        <SharedTooltipTrigger
-          render={
-            <span className="inline-flex shrink-0">
+        <Group aria-label={gt`Merge`}>
+          <SharedTooltipTrigger
+            render={
               <Button
                 size="xs"
                 variant="default"
@@ -374,38 +379,68 @@ export function PullRequestPrimaryAction({
                       ? gt`Confirm merge?`
                       : selectedMergeMethodLabel
                 }
-              >
-                {inlineConfirm.isArmed("merge") ? (
-                  <CheckIcon aria-hidden className="size-3.5" />
-                ) : (
-                  <PullRequestGlyph.merged aria-hidden className="size-3.5" />
-                )}
-                <AnimatedWidth className="@max-[30rem]/pr-header:hidden">
-                  <span className="grid">
-                    <span aria-hidden className="invisible col-start-1 row-start-1">
-                      {selectedMergeMethodLabel}
+              />
+            }
+            label={
+              mergeBlockedReason ??
+              (pendingAction === "merge"
+                ? gt`Merging...`
+                : inlineConfirm.isArmed("merge")
+                  ? gt`Confirm merge?`
+                  : selectedMergeMethodLabel)
+            }
+          >
+            {inlineConfirm.isArmed("merge") ? (
+              <CheckIcon aria-hidden className="size-3.5" />
+            ) : (
+              <PullRequestGlyph.merged aria-hidden className="size-3.5" />
+            )}
+            <AnimatedWidth className="@max-[30rem]/pr-header:hidden">
+              <span className="grid">
+                <span aria-hidden className="invisible col-start-1 row-start-1">
+                  {selectedMergeMethodLabel}
+                </span>
+                <span className="col-start-1 row-start-1">
+                  {pendingAction === "merge"
+                    ? gt`Merging...`
+                    : inlineConfirm.isArmed("merge")
+                      ? gt`Confirm merge?`
+                      : selectedMergeMethodLabel}
+                </span>
+              </span>
+            </AnimatedWidth>
+          </SharedTooltipTrigger>
+          {mergeAndDeleteBranch ? (
+            <>
+              <GroupSeparator />
+              <Menu>
+                <MenuTrigger
+                  disabled={actionPending}
+                  render={
+                    <Button size="icon-xs" variant="default" aria-label={gt`More merge options`} />
+                  }
+                >
+                  <ChevronDownIcon aria-hidden className="size-3.5" />
+                </MenuTrigger>
+                <MenuPopup align="end" side="bottom">
+                  <MenuItem
+                    disabled={mergeBlockedReason !== null}
+                    onClick={() => void mergeAndDeleteBranch()}
+                  >
+                    <Trash2Icon className="mt-1 size-3.5 shrink-0 self-start" />
+                    <span className="flex min-w-0 flex-col">
+                      <span>{gt`${{ method: selectedMergeMethodLabel }}, then delete branch`}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {mergeBlockedReason ??
+                          gt`Deletes the source branch on the host once the merge lands.`}
+                      </span>
                     </span>
-                    <span className="col-start-1 row-start-1">
-                      {pendingAction === "merge"
-                        ? gt`Merging...`
-                        : inlineConfirm.isArmed("merge")
-                          ? gt`Confirm merge?`
-                          : selectedMergeMethodLabel}
-                    </span>
-                  </span>
-                </AnimatedWidth>
-              </Button>
-            </span>
-          }
-          label={
-            mergeBlockedReason ??
-            (pendingAction === "merge"
-              ? gt`Merging...`
-              : inlineConfirm.isArmed("merge")
-                ? gt`Confirm merge?`
-                : selectedMergeMethodLabel)
-          }
-        />
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            </>
+          ) : null}
+        </Group>
       ) : (primaryAction === "merged" || primaryAction === "closed") &&
         statePresentation !== null ? (
         <Badge size="control" variant="outline">
