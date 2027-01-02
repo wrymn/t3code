@@ -13419,5 +13419,6 @@
   "adc98b17ebff7376": ["Essayer ", ["name"], " plus tôt pour les nouveaux fils"],
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Occupé",
-  "2fcacf2ba4a5d09b": ["Checkouts libres : ", ["free"], " sur ", ["total"]]
+  "2fcacf2ba4a5d09b": ["Checkouts libres : ", ["free"], " sur ", ["total"]],
+  "58947c3930f6feee": "Retour aux appareils"
 }

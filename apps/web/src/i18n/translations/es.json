@@ -13366,5 +13366,6 @@
   "adc98b17ebff7376": ["Probar ", ["name"], " antes para los hilos nuevos"],
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Ocupado",
-  "2fcacf2ba4a5d09b": ["Checkouts libres: ", ["free"], " de ", ["total"]]
+  "2fcacf2ba4a5d09b": ["Checkouts libres: ", ["free"], " de ", ["total"]],
+  "58947c3930f6feee": "Volver a los dispositivos"
 }

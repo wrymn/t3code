@@ -395,6 +395,7 @@ function DeviceRail({ phoneUnavailableReason }: { phoneUnavailableReason: string
         toolsOpen={false}
         onTools={noop}
         onFloat={noop}
+        onBack={noop}
         onClose={noop}
         onPowerOff={noop}
       />

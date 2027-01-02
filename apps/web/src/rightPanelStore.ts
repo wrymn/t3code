@@ -223,6 +223,7 @@ interface RightPanelStoreState {
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
+  showDeviceList: (ref: ScopedThreadRef, surfaceId: string) => void;
   /** Drops a powered-off device's tab from every thread, so an agent can still open it again. */
   closeStoppedDevice: (
     environmentId: string,
@@ -1216,6 +1217,20 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             : userAction(state, scopedThreadKey(ref), (current) =>
                 upsertSurface(current, threadSurface(threadId)),
               ),
+        ),
+      showDeviceList: (ref, surfaceId) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            if (!current.surfaces.some((entry) => entry.id === surfaceId)) return current;
+            const list: RightPanelSurface = { id: "device", kind: "device" };
+            return {
+              ...current,
+              surfaces: current.surfaces
+                .filter((entry) => entry.id !== list.id)
+                .map((entry) => (entry.id === surfaceId ? list : entry)),
+              activeSurfaceId: list.id,
+            };
+          }),
         ),
       openLinkedThread: (ref, target) =>
         set((state) =>

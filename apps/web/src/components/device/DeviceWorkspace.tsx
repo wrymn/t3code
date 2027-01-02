@@ -27,6 +27,7 @@ export function DeviceWorkspace(props: {
   hostDiagnostics: string | undefined;
   visible: boolean;
   onFloat: () => void;
+  onBack: () => void;
   onClose: () => void;
   onPowerOff: () => void;
 }) {
@@ -111,6 +112,7 @@ export function DeviceWorkspace(props: {
                 toolsOpen={toolsOpen}
                 onTools={() => setToolsOpen(!toolsOpen)}
                 onFloat={props.onFloat}
+                onBack={props.onBack}
                 onClose={props.onClose}
                 onPowerOff={props.onPowerOff}
               />

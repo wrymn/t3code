@@ -13106,5 +13106,6 @@
   "adc98b17ebff7376": ["Prova ", ["name"], " tidigare för nya trådar"],
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Upptagen",
-  "2fcacf2ba4a5d09b": ["Lediga utcheckningar: ", ["free"], " av ", ["total"]]
+  "2fcacf2ba4a5d09b": ["Lediga utcheckningar: ", ["free"], " av ", ["total"]],
+  "58947c3930f6feee": "Tillbaka till enheter"
 }

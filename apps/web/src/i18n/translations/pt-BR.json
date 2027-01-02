@@ -13320,5 +13320,6 @@
   "adc98b17ebff7376": ["Tentar ", ["name"], " antes para novas threads"],
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Ocupado",
-  "2fcacf2ba4a5d09b": ["Checkouts livres: ", ["free"], " de ", ["total"]]
+  "2fcacf2ba4a5d09b": ["Checkouts livres: ", ["free"], " de ", ["total"]],
+  "58947c3930f6feee": "Voltar aos dispositivos"
 }
