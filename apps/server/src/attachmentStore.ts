@@ -32,7 +32,7 @@ const ATTACHMENT_ID_PATTERN = new RegExp(
 const THREAD_UUID_PATTERN = new RegExp(`^${ATTACHMENT_ID_UUID_PATTERN}$`);
 
 export const PENDING_ATTACHMENT_THREAD_SEGMENT = "pending";
-const PENDING_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const PENDING_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const PARTIAL_UPLOAD_MAX_AGE_MS = 60 * 60 * 1000;
 
 export function toSafeThreadAttachmentSegment(threadId: string): string | null {

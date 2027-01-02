@@ -27,7 +27,13 @@ import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as TestClock from "effect/testing/TestClock";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -38,9 +44,21 @@ import * as McpServer from "effect/ai/McpServer";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import { makeUserSteer, turnItemUpdatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import * as AssetSigner from "../assets/AssetSigner.ts";
+import {
+  ATTACHMENT_UPLOAD_ROUTE_PREFIX,
+  storeAttachmentUpload,
+  validateAttachmentUploadToken,
+} from "../assets/AttachmentUpload.ts";
+import {
+  attachmentRelativePath,
+  PENDING_ATTACHMENT_MAX_AGE_MS,
+  resolveAttachmentPathById,
+} from "../attachmentStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ServerHttp from "../http.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
@@ -77,6 +95,8 @@ interface Seen {
   readonly waits: ReadonlyArray<ThreadManagement.ThreadManagementWaitInput>;
   readonly reads: ReadonlyArray<ProjectionTimelinePageOptions>;
   readonly launches: ReadonlyArray<ThreadLaunch.ThreadLaunchInput>;
+  /** The bytes behind each launch's attachments, as its first turn finds them. */
+  readonly launchedImages: ReadonlyArray<ReadonlyArray<string>>;
   readonly projects: ReadonlyArray<ProjectService.ProjectCreateInput>;
   readonly clones: ReadonlyArray<SourceControlCloneRepositoryInput>;
   /** Commands dispatched and delegated-task stops, as `<type> <threadId>`. */
@@ -87,6 +107,7 @@ const nothingSeen: Seen = {
   waits: [],
   reads: [],
   launches: [],
+  launchedImages: [],
   projects: [],
   clones: [],
   stops: [],
@@ -302,14 +323,27 @@ const wrapBoxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
 const wrapBoxLaunches = (seen: Ref.Ref<Seen>) =>
   Layer.effect(
     ThreadLaunch.ThreadLaunchService,
-    Effect.map(ThreadLaunch.ThreadLaunchService, (real) =>
-      ThreadLaunch.ThreadLaunchService.of({
+    Effect.gen(function* () {
+      const real = yield* ThreadLaunch.ThreadLaunchService;
+      const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      return ThreadLaunch.ThreadLaunchService.of({
         ...real,
         launch: (input) =>
-          Ref.update(seen, (current) => ({
-            ...current,
-            launches: [...current.launches, input],
-          })).pipe(
+          Effect.forEach(input.initialMessage?.attachments ?? [], (attachment) =>
+            fileSystem.readFile(`${attachmentsDir}/${attachmentRelativePath(attachment)}`),
+          ).pipe(
+            Effect.orDie,
+            Effect.flatMap((images) =>
+              Ref.update(seen, (current) => ({
+                ...current,
+                launches: [...current.launches, input],
+                launchedImages: [
+                  ...current.launchedImages,
+                  images.map((bytes) => Buffer.from(bytes).toString("base64")),
+                ],
+              })),
+            ),
             Effect.as({
               threadId: input.threadId!,
               projection: {
@@ -338,8 +372,8 @@ const wrapBoxLaunches = (seen: Ref.Ref<Seen>) =>
               resumed: false,
             }),
           ),
-      }),
-    ),
+      });
+    }),
   );
 
 /** B clones and registers whatever it is asked to, and records it. */
@@ -450,6 +484,24 @@ const layerNamedProjectsRoot = Layer.effect(
   ),
 );
 
+/** One signer for the tool that signs an upload URL and the route that checks it. */
+const makeUploads = (prefix: string) =>
+  Layer.mergeAll(AssetSigner.layer, DocumentText.layer).pipe(
+    Layer.provide(ServerSecretStore.layer),
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix })),
+    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    Layer.fresh,
+    Layer.build,
+    Effect.map(Layer.succeedContext),
+  );
+
+const pendingUploads = ({ attachmentsDir }: ServerConfig.ServerConfig["Service"]) =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((fileSystem) => fileSystem.readDirectory(attachmentsDir)),
+    Effect.map((names) => names.filter((name) => name.startsWith("pending-"))),
+    Effect.provide(NodeServices.layer),
+  );
+
 /**
  * The orchestrator and project toolkits on B's real `/mcp`, behind its real
  * OAuth. `linkSession` is filled in once A links, so B's fixture thread reads
@@ -457,11 +509,13 @@ const layerNamedProjectsRoot = Layer.effect(
  */
 const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
   Effect.gen(function* () {
+    const layerUploads = yield* makeUploads("t3-peer-forwarding-box-uploads-");
+    // Not merged out: uploads are stored and read with the served peer's own.
     const layerConfig = ServerConfig.layerTest(process.cwd(), {
       prefix: "t3-peer-forwarding-box-",
     }).pipe(Layer.provide(NodeServices.layer));
     const layerBoxSecrets = ServerSecretStore.layer.pipe(
-      Layer.provideMerge(layerConfig),
+      Layer.provide(layerConfig),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
     const layerBoxCore = layerOrchestrationCore("peer-forwarding-box").pipe(
@@ -486,8 +540,9 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       McpHttpServer.layerOrchestratorToolkit,
       McpHttpServer.layerProjectRegistration,
       McpHttpServer.layerThreadToolkit,
+      McpHttpServer.layerAttachmentToolkit,
     ).pipe(
-      Layer.provide(DocumentText.layer),
+      Layer.provide(layerUploads),
       Layer.provide(wrapBoxThreads(seen, linkSession)),
       Layer.provide(wrapBoxLaunches(seen)),
       Layer.provide(wrapBoxProjects(seen)),
@@ -496,7 +551,11 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(layerBoxCore),
       Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
-    return yield* servePeer(box, tools);
+    return yield* servePeer(
+      box,
+      tools,
+      ServerHttp.layerAttachmentUploadRoute.pipe(HttpRouter.provideRequest(layerUploads)),
+    );
   });
 
 const mcpClient = McpSchema.McpServerClient.of({
@@ -570,6 +629,15 @@ const seedLaptopThreads = Layer.effectDiscard(
  */
 const makeLaptop = Effect.gen(function* () {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+  const layerUploads = yield* makeUploads("t3-peer-forwarding-laptop-uploads-");
+  const config = yield* ServerConfig.ServerConfig.pipe(
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-laptop-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+  );
+  const layerConfig = Layer.succeed(ServerConfig.ServerConfig, config);
   const layerLaptopCore = layerOrchestrationCore("peer-forwarding-laptop").pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
@@ -577,8 +645,11 @@ const makeLaptop = Effect.gen(function* () {
     McpHttpServer.layerOrchestratorToolkit,
     McpHttpServer.layerProjectRegistration,
     McpHttpServer.layerThreadToolkit,
+    McpHttpServer.layerAttachmentToolkit,
   ).pipe(
-    Layer.provide(DocumentText.layer),
+    // Outside the support layers, which would give it upload owners of its own.
+    Layer.provide(PeerForwarding.layer),
+    Layer.provide(layerUploads),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerNamedProjectsRoot),
     Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),
@@ -586,11 +657,7 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(FetchHttpClient.layer),
     Layer.provide(Layer.succeedContext(linking)),
     Layer.provide(layerLaptopCore),
-    Layer.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-laptop-" }).pipe(
-        Layer.provide(NodeServices.layer),
-      ),
-    ),
+    Layer.provide(layerConfig),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.fresh,
   );
@@ -630,13 +697,14 @@ const makeLaptop = Effect.gen(function* () {
     name: string,
     args: Record<string, unknown>,
     access: AuthMcpClientAccess = "read-only",
+    sessionId = "session-1",
   ) =>
     server.callTool({ name, arguments: args }).pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, {
         ...scopeOf("outside-client"),
-        requestNamespace: "client:session-1",
+        requestNamespace: `client:${sessionId}`,
         thread: undefined,
-        client: { sessionId: "session-1", label: "claude.ai", access },
+        client: { sessionId, label: "claude.ai", access },
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
@@ -645,6 +713,29 @@ const makeLaptop = Effect.gen(function* () {
     peers: Context.get(linking, PeerMcpClient.PeerMcpClient),
     call,
     callAsClient,
+    config,
+    /** Posts bytes to an upload URL here, as the route does. */
+    storeUpload: (relativeUrl: string, bytes: Uint8Array) =>
+      validateAttachmentUploadToken(
+        relativeUrl.slice(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`.length),
+      ).pipe(
+        Effect.flatMap((claims) => storeAttachmentUpload(claims!, bytes)),
+        Effect.provide(
+          Layer.mergeAll(layerUploads, layerConfig, NodeServices.layer, NodeCrypto.layer),
+        ),
+      ),
+    /** Dates an upload to the test clock's start. */
+    ageUpload: (attachmentId: string) =>
+      FileSystem.FileSystem.pipe(
+        Effect.flatMap((fileSystem) =>
+          fileSystem.utimes(
+            resolveAttachmentPathById({ attachmentsDir: config.attachmentsDir, attachmentId })!,
+            0,
+            0,
+          ),
+        ),
+        Effect.provide(NodeServices.layer),
+      ),
   };
 });
 
@@ -819,6 +910,13 @@ it.effect(
                   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
                 ),
               ),
+              Layer.provide(
+                Layer.mergeAll(
+                  ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-policy-" }),
+                  FetchHttpClient.layer,
+                ),
+              ),
+              Layer.provide(NodeServices.layer),
             ),
           ),
         );
@@ -918,7 +1016,7 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
 it.effect("launches in a linked environment with the caller's modes, retry-safe", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { a, b, seen } = yield* setupLinked("full-access");
+      const { a, seen } = yield* setupLinked("full-access");
       const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
       const launch = (caller: string, args: Record<string, unknown> = {}) =>
         a.call(caller, "t3_thread_launch", {
@@ -964,18 +1062,6 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       // An escalation past the caller's own modes is refused here.
       const escalated = yield* launch("thread:laptop-plan", { interactionMode: "default" });
       expect(failureOf(escalated)).toMatchObject({ code: "interaction_mode_escalation_denied" });
-      // A pending upload lives here, so it cannot go along.
-      yield* Ref.set(b.bearers, []);
-      const withUpload = yield* launch("thread:laptop-full", {
-        clientRequestId: "launch-2",
-        attachments: [
-          { type: "image", id: "upload-1", name: "a.png", mimeType: "image/png", sizeBytes: 1 },
-        ],
-      });
-      expect(failureOf(withUpload)).toMatchObject({ code: "invalid_request" });
-      expect(yield* Ref.get(b.bearers)).toEqual([]);
-      expect((yield* Ref.get(seen)).launches).toHaveLength(2);
-
       // An outside client here has no thread to wake, so it is told how to follow the run there.
       const outside = yield* a.callAsClient(
         "t3_thread_launch",
@@ -997,6 +1083,283 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
           untilDelegatedWorkSettled: true,
         }),
       );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+/** The smallest files each format's header reads as an image from. */
+const syntheticImages = {
+  png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  gif: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  webp: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
+  jpeg: "/9j/wAARCAABAAEDASIAAhEBAxEB/9k=",
+};
+type SyntheticFormat = keyof typeof syntheticImages;
+const syntheticBytes = (format: SyntheticFormat) => Buffer.from(syntheticImages[format], "base64");
+
+/** An outside client here that attaches images to launches there, as a script does. */
+const makeImageLauncher = (a: Effect.Success<typeof makeLaptop>, sessionId = "session-1") => {
+  const call = (name: string, args: Record<string, unknown>) =>
+    a.callAsClient(name, args, "full-access", sessionId);
+  const prepare = Effect.fnUntraced(function* (
+    name: string,
+    mimeType: string,
+    sizeBytes: number,
+    type: "image" | "file" = "image",
+  ) {
+    const prepared = yield* call("t3_attachment_prepare_upload", {
+      upload: { type, name, mimeType, sizeBytes },
+    });
+    const { attachmentId, relativeUrl } = prepared.structuredContent as Record<string, string>;
+    return {
+      relativeUrl: relativeUrl!,
+      attachment: { type, id: attachmentId!, name, mimeType, sizeBytes },
+    };
+  });
+  const upload = Effect.fnUntraced(function* (format: SyntheticFormat, bytes?: Uint8Array) {
+    const body = bytes ?? syntheticBytes(format);
+    const { attachment, relativeUrl } = yield* prepare(
+      `shot.${format}`,
+      `image/${format}`,
+      body.byteLength,
+    );
+    expect(yield* a.storeUpload(relativeUrl, body)).toEqual({ ok: true });
+    return attachment;
+  });
+  const launch = (
+    attachments: ReadonlyArray<Record<string, unknown>>,
+    args: Record<string, unknown> = {},
+  ) =>
+    call("t3_thread_launch", {
+      environmentId: box.environmentId,
+      projectId: boxProject,
+      title: "Look at the screenshots",
+      modelSelection: { instanceId: "codex", model: "gpt-5" },
+      runtimeMode: "auto",
+      workspaceStrategy: { type: "root" },
+      message: "Fix what the screenshots show.",
+      clientRequestId: "with-images",
+      attachments,
+      ...args,
+    });
+  return { prepare, upload, launch };
+};
+
+it.effect("takes a caller's images along to a launch in a linked environment", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { a, b, seen } = yield* setupLinked("auto");
+      const script = makeImageLauncher(a);
+      const formats: ReadonlyArray<SyntheticFormat> = ["png", "jpeg", "gif", "webp"];
+      const images = yield* Effect.forEach(formats, (format) => script.upload(format));
+
+      const first = yield* script.launch(images);
+      expect(first.isError, JSON.stringify(first.content)).toBe(false);
+      const retried = yield* script.launch(images);
+      expect(retried.structuredContent).toEqual(first.structuredContent);
+
+      const { launches, launchedImages } = yield* Ref.get(seen);
+      expect(launches).toHaveLength(2);
+      expect(launches[1]!.commandId).toBe(launches[0]!.commandId);
+      expect(launches[1]!.threadId).toBe(launches[0]!.threadId);
+      // Each launch's first message holds the same pictures, in order.
+      const pictures = formats.map((format) => syntheticImages[format]);
+      expect(launchedImages).toEqual([pictures, pictures]);
+      expect(launches[0]!.initialMessage).toMatchObject({
+        text: "Fix what the screenshots show.",
+        attachments: images.map(({ id: _here, ...image }) => image),
+      });
+      // Nothing waits there any more, and the uploads here stay for a retry.
+      expect(yield* pendingUploads(b.config)).toEqual([]);
+      expect(yield* pendingUploads(a.config)).toHaveLength(4);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("refuses an image it cannot vouch for before anything leaves", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { a, b, seen } = yield* setupLinked("auto");
+      const script = makeImageLauncher(a);
+      const stranger = makeImageLauncher(a, "session-2");
+      const png = yield* script.upload("png");
+      const expired = yield* script.upload("png");
+      const document = yield* script.prepare("notes.txt", "text/plain", 5, "file");
+      yield* a.storeUpload(document.relativeUrl, new TextEncoder().encode("hello"));
+      const unsent = yield* script.prepare("unsent.png", "image/png", 10);
+      const mislabelled = yield* script.upload("png", syntheticBytes("jpeg"));
+      const script64 = yield* script.upload("png", new TextEncoder().encode("#!/bin/sh\necho hi"));
+      const truncated = yield* script.upload("png", syntheticBytes("png").subarray(0, 12));
+      const theirs = yield* stranger.upload("png");
+      const unprepared = { ...png, id: "pending-00000000-0000-4000-8000-000000000000" };
+      const claimed = { ...png, id: png.id.replace("pending-", "some-thread-") };
+
+      // Last, since preparing an upload sweeps the expired ones away.
+      yield* a.ageUpload(expired.id);
+      yield* TestClock.adjust(PENDING_ATTACHMENT_MAX_AGE_MS + 1);
+
+      yield* Ref.set(b.bearers, []);
+      const cases: ReadonlyArray<readonly [string, ReadonlyArray<Record<string, unknown>>]> = [
+        ["not a pending upload you prepared", [theirs]],
+        ["not a pending upload you prepared", [unprepared]],
+        ["not a pending upload you prepared", [claimed]],
+        ["has not been uploaded here", [unsent.attachment]],
+        ["has not been uploaded here", [expired]],
+        ["bytes here", [{ ...png, sizeBytes: png.sizeBytes + 1 }]],
+        ["does not hold a readable image/jpeg", [{ ...png, mimeType: "image/jpeg" }]],
+        ["does not hold a readable image/png", [mislabelled]],
+        ["does not hold a readable image/png", [script64]],
+        ["does not hold a readable image/png", [truncated]],
+        ["can carry only images", [document.attachment]],
+        ["attached twice", [png, png]],
+        // A good image beside a bad one does not go alone.
+        ["has not been uploaded here", [png, unsent.attachment]],
+      ];
+      for (const [reason, attachments] of cases) {
+        const failure = failureOf(yield* script.launch(attachments));
+        expect(failure, reason).toMatchObject({ code: "invalid_request" });
+        expect(failure.message).toContain(reason);
+        expect(failure.message).toContain("No thread was created.");
+      }
+      // The tool's own limits: 8 images, 10 MiB each.
+      const nine = Array.from({ length: 9 }, () => png);
+      expect((yield* script.launch(nine).pipe(Effect.exit))._tag).toBe("Failure");
+      const large = [{ ...png, sizeBytes: 10 * 1024 * 1024 + 1 }];
+      expect((yield* script.launch(large).pipe(Effect.exit))._tag).toBe("Failure");
+
+      expect(yield* Ref.get(b.bearers)).toEqual([]);
+      expect((yield* Ref.get(seen)).launches).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("sends no image over a link that may not launch", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const uploads: Array<string> = [];
+      const nativeFetch = yield* FetchHttpClient.Fetch;
+      const fetch: typeof nativeFetch = (input, init) => {
+        if (String(input).includes(ATTACHMENT_UPLOAD_ROUTE_PREFIX)) uploads.push(String(input));
+        return nativeFetch(input, init);
+      };
+      yield* Effect.gen(function* () {
+        const { a, b, seen } = yield* setupLinked("read-only");
+        const script = makeImageLauncher(a);
+        const png = yield* script.upload("png");
+        expect(failureOf(yield* script.launch([png]))).toMatchObject({ code: "capability_denied" });
+
+        yield* b.auth.revokeSession((yield* b.linkedSessions)[0]!.sessionId);
+        expect(failureOf(yield* script.launch([png]))).toMatchObject({ code: "capability_denied" });
+        expect((yield* Ref.get(seen)).launches).toEqual([]);
+        expect(yield* pendingUploads(b.config)).toEqual([]);
+      }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+      expect(uploads).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("starts no thread without its images, and no second one after a lost reply", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const nativeFetch = yield* FetchHttpClient.Fetch;
+      /** What the network does to the request `names` matches, once. */
+      let fault: undefined | { names: string; answer: () => Promise<Response>; skip: number };
+      /** Where uploads arrive instead, while set. */
+      let reroute: string | undefined;
+      const discarded: Array<string> = [];
+      const fetch: typeof nativeFetch = async (input, init) => {
+        const request = `${String(input)} ${
+          init?.body instanceof Uint8Array || typeof init?.body === "string"
+            ? Buffer.from(init.body).toString()
+            : ""
+        }`;
+        if (request.includes("t3_attachment_discard")) discarded.push(request);
+        if (reroute !== undefined && request.includes(ATTACHMENT_UPLOAD_ROUTE_PREFIX)) {
+          return nativeFetch(reroute, init);
+        }
+        if (fault === undefined || !request.includes(fault.names)) return nativeFetch(input, init);
+        if (fault.skip > 0) {
+          fault.skip -= 1;
+          return nativeFetch(input, init);
+        }
+        const { answer } = fault;
+        fault = undefined;
+        // The request arrives either way; only its answer is replaced.
+        if (request.includes("t3_thread_launch")) await (await nativeFetch(input, init)).text();
+        return answer();
+      };
+      const drop = () => Promise.reject(new TypeError("network lost"));
+      yield* Effect.gen(function* () {
+        const { a, b, seen } = yield* setupLinked("auto");
+        const script = makeImageLauncher(a);
+        const images = [yield* script.upload("png"), yield* script.upload("gif")];
+
+        const full = async () => new Response("full", { status: 507 });
+        for (const answer of [drop, full]) {
+          fault = { names: ATTACHMENT_UPLOAD_ROUTE_PREFIX, answer, skip: 1 };
+          const failure = failureOf(yield* script.launch(images));
+          expect(fault).toBeUndefined();
+          expect(failure).toMatchObject({ code: "orchestration_error" });
+          expect(failure.message).toContain("No thread was created.");
+          expect(failure.message).not.toContain(ATTACHMENT_UPLOAD_ROUTE_PREFIX);
+          // The first image had arrived, and does not stay behind.
+          expect(yield* pendingUploads(b.config)).toEqual([]);
+        }
+        expect((yield* Ref.get(seen)).launches).toEqual([]);
+
+        // A redirect would take the picture elsewhere, so it is an answer like any other refusal.
+        const followed = yield* Ref.make(0);
+        const redirecting = yield* Layer.build(Layer.fresh(NodeHttpServer.layerTest));
+        yield* HttpServer.serveEffect(
+          HttpServerRequest.HttpServerRequest.pipe(
+            Effect.flatMap(({ url }) =>
+              url === "/elsewhere"
+                ? Ref.update(followed, (count) => count + 1).pipe(
+                    Effect.as(HttpServerResponse.empty({ status: 204 })),
+                  )
+                : Effect.succeed(HttpServerResponse.redirect("/elsewhere", { status: 307 })),
+            ),
+          ),
+        ).pipe(Effect.provideContext(redirecting));
+        const { address } = Context.get(redirecting, HttpServer.HttpServer);
+        reroute =
+          address._tag === "UnixPathAddress" ? "" : `http://127.0.0.1:${address.port}/upload`;
+        expect(failureOf(yield* script.launch(images)).message).toContain("HTTP 307");
+        reroute = undefined;
+        expect(yield* Ref.get(followed)).toBe(0);
+        expect(yield* pendingUploads(b.config)).toEqual([]);
+        expect((yield* Ref.get(seen)).launches).toEqual([]);
+
+        // An older peer without the upload tool: the launch does not go on without them.
+        fault = {
+          names: "t3_attachment_prepare_upload",
+          answer: async () =>
+            Response.json({
+              jsonrpc: "2.0",
+              id: 1,
+              error: { code: -32602, message: "Tool 't3_attachment_prepare_upload' not found" },
+            }),
+          skip: 0,
+        };
+        expect(failureOf(yield* script.launch(images))).toMatchObject({ code: "invalid_request" });
+        expect((yield* Ref.get(seen)).launches).toEqual([]);
+
+        // The launch ran there and its reply was lost: its images are left alone.
+        discarded.length = 0;
+        fault = { names: "t3_thread_launch", answer: drop, skip: 0 };
+        const lost = failureOf(yield* script.launch(images));
+        expect(lost.message).toContain("may still have run");
+        expect(discarded).toEqual([]);
+        expect(yield* pendingUploads(b.config)).toHaveLength(2);
+
+        const retried = yield* script.launch(images);
+        const { launches, launchedImages } = yield* Ref.get(seen);
+        expect(launches).toHaveLength(2);
+        expect(launches[1]!.commandId).toBe(launches[0]!.commandId);
+        expect(retried.structuredContent).toMatchObject({ threadId: launches[0]!.threadId });
+        expect(launchedImages[1]).toEqual([syntheticImages.png, syntheticImages.gif]);
+        expect(discarded).toHaveLength(2);
+      }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

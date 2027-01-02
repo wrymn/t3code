@@ -30,6 +30,8 @@ The first time an outside agent connects, approve its sign-in page (via your T3 
 
 Call `t3_thread_launch` with a `title`, a `message` and either `projectId` or `scratch: true`. Include a unique `clientRequestId` for recovery. Follow up with `t3_thread_wait` or `t3_thread_read`. Outside agents can't be woken automatically.
 
+To launch with images, here or in a linked environment, call `t3_attachment_prepare_upload` without an environment, POST the bytes, then pass the image in `attachments` from the same session.
+
 If a launch reply is lost, call `t3_thread_list` in the same session and environment before retrying. Pass the original `clientRequestId` and `projectId`. For Scratch, replace `projectId` with `allProjects: true`.
 
 ## Host scripts (`t3 thread`)

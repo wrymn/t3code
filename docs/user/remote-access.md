@@ -68,6 +68,8 @@ To let agents work across machines, open **Settings → Environments → Linked 
 
 The link and thread permissions both limit access. Below Full access, agents can modify only threads they start and skip project setup scripts. Prefer HTTPS or Tailscale. For a private LAN IP over plain HTTP, put the exact IP in `NO_PROXY` to keep credentials out of proxies. An encrypted link won't fall back to plain HTTP.
 
+**Images**: A thread launched on a linked machine can start with up to 8 images (PNG, JPEG, GIF or WebP, 10 MiB each) that the launching agent or script uploaded here. Other files can't go along. If an image doesn't arrive, no thread starts.
+
 ### Read a linked machine's threads
 
 Open a remote thread link to follow it read-only. Choose **Connect to interact** for files or actions.
