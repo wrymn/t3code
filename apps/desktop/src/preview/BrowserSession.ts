@@ -19,6 +19,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
+import * as LoginCookieLog from "./loginCookieLog.ts";
 import { resolveSpellCheckerLanguages } from "../window/SpellCheckerLanguages.ts";
 
 const PREVIEW_PARTITION_PREFIX = "persist:t3code-preview-";
@@ -675,6 +676,7 @@ ${{ url: truncateForPrompt(url) }}`),
   };
 
   const sessionsRef = yield* SynchronizedRef.make<ReadonlyMap<string, Session>>(new Map());
+  const loginCookieLog = yield* LoginCookieLog.make;
 
   const getPartition = Effect.fn("BrowserSession.getPartition")(function* (
     scope = "shared",
@@ -716,6 +718,7 @@ ${{ url: truncateForPrompt(url) }}`),
             app.userAgentFallback = previewUserAgent;
           }
           const browserSession = session.fromPartition(partition);
+          if (persistent) loginCookieLog.watch(browserSession, scope);
           // Each session has its own dictionaries; the app window's follow the OS the same way.
           if (platform !== "darwin") {
             const spellCheckerLanguages = resolveSpellCheckerLanguages(
@@ -980,6 +983,7 @@ ${{ url: truncateForPrompt(url) }}`),
         selected,
         ([partition, browserSession]) =>
           Effect.gen(function* () {
+            loginCookieLog.cleared(browserSession);
             const cleared = yield* Effect.tryPromise({
               try: () =>
                 browserSession.clearStorageData({
