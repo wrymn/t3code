@@ -19,6 +19,8 @@ import {
 
 import { CLOSE_INHERITED_FDS_THEN_EXEC } from "./appImageRelaunch.ts";
 
+import * as ForkUpdater from "./ForkUpdater.ts";
+
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;
 
@@ -158,6 +160,7 @@ export class ElectronUpdaterDownloadUpdateError extends Schema.TaggedError<Elect
   },
 ) {
   override get message(): string {
+    if (this.cause instanceof ForkUpdater.ForkUpdateFailure) return this.cause.message;
     return `Electron updater failed to download the update on channel ${this.channel ?? "default"}.`;
   }
 }
@@ -404,4 +407,34 @@ export const make = ElectronUpdater.of({
   }),
 });
 
-export const layer = Layer.succeed(ElectronUpdater, make);
+const makeFork = (fork: ForkUpdater.ForkUpdater) =>
+  ElectronUpdater.of({
+    ...make,
+    downloadUpdate: Effect.suspend(() => {
+      const channel = autoUpdater.channel;
+      return Effect.tryPromise({
+        try: fork.downloadUpdate,
+        catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
+      });
+    }),
+    quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
+      isSilent,
+      isForceRunAfter,
+    }) {
+      return Effect.try({
+        try: fork.quitAndInstall,
+        catch: (cause) =>
+          new ElectronUpdaterQuitAndInstallError({
+            channel: autoUpdater.channel,
+            isSilent,
+            isForceRunAfter,
+            cause,
+          }),
+      });
+    }),
+  });
+
+export const layer = Layer.sync(ElectronUpdater, () => {
+  const fork = ForkUpdater.fromPackagedApp();
+  return fork === undefined ? make : makeFork(fork);
+});

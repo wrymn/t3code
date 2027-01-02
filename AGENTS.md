@@ -96,6 +96,17 @@ Consult the [internal docs](docs/README.md#internals) for unfamiliar constraints
 - For visible changes the primary agent walks the integrated flow in a real client, inspects layout and interactions, and fixes rough edges. Use `test-t3-app` or `test-t3-mobile`. Subagents never launch dev servers. Run `vp run mobile:install <ios|android> [device-id]` before Metro. Use free Replay (dev) unless the behavior requires a real provider, then choose its cheapest suitable model.
 - Before changing model-facing instructions, MCP descriptions or schemas, or generated titles, read [evals/README.md](evals/README.md) and run the relevant evals. For behavior bugs add a case that fails before the fix and passes afterward.
 
+## Local fork workflow
+
+- The local updater builds the upstream release tag plus `main` and every local `fork/*` branch, using the pushed copy when it is ahead. The app offers only the version `scripts/fork-verify.sh` last published to `origin/fork-verified`, so push finished `fork/*` work. `fork-release` is disposable build output; never put original fixes there.
+- Improvements intended for Lukas's installed fork must land on an appropriate `fork/*` branch before completion. Reuse the owning feature branch when possible. Keep experiments outside `fork/*` until they are ready to ship.
+- Before declaring a local improvement ready for update, verify its completed commits are reachable from `main` or a `fork/*` branch. A commit on `feature/*` or `t3/*` alone is not included.
+- Keep shared fork instructions on `main`. New independent fork branches should start from `main`; existing branches receive instruction updates by merging `main`.
+- Report separately whether changes are committed, included in a successful build, or installed and running. A successful build does not establish installation.
+- Before deleting a temporary branch, verify its commits are preserved in the owning fork branch and its worktree is clean. Remove the redundant worktree and branch when cleanup is requested.
+- The fork's agent diary lives on the orphan `agent-diary` branch, never in code branches. Read `git show agent-diary:fork-agent-diary/README.md` before reviewing a branch or opening an upstream PR, record every code review there, and run its `guard` on a branch before pushing it for an upstream PR.
+- `origin` (`github.com/wrymn/t3code`) is public, and every `main` and `fork/*` commit is pushed there. Never commit private data: secrets, tokens, pairing links, emails, IPs, hostnames, personal paths (`/Users/<name>`), thread or agent logs, diary entries, screenshots of real work, or the names, paths and contents of private repos (use `example/repo`-style placeholders in tests). Keep the `agent-diary` branch local; never push it.
+
 ## Pull requests
 
 - Only open a PR when asked. "Revert it", "ship it" and "get this in" count as asking. One request, one PR unless asked to split. Check `git remote get-url origin` before forge commands and use the matching tools. See [contribution policy](CONTRIBUTING.md#one-problem).
