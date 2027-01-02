@@ -12900,5 +12900,8 @@
   "6c12617533edc0e4": [["variable"], " is set on the server and is used unless a login is chosen here or for the owner."],
   "ce3527379f298d62": ["This login is signed out, so nothing acts for ", { "i": 1, "v": "v" }, ". Sign in to it again or choose another."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " is set on the server, so it overrides the default account until it is unset."],
-  "9288c61f1db2c95f": ["The chosen login is signed out, and no other login is used in its place. Sign in to it again with ", ["cli"], ", or choose another."]
+  "9288c61f1db2c95f": ["The chosen login is signed out, and no other login is used in its place. Sign in to it again with ", ["cli"], ", or choose another."],
+  "52df9de87dd21855": "Packing changes",
+  "40efdce1407a32a8": "Uploading changes",
+  "2c4b71ad09e99726": ["Setting up files on ", ["machine"]]
 }

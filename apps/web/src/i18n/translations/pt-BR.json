@@ -13388,5 +13388,8 @@
   "6c12617533edc0e4": [["variable"], " está definido no servidor e é usado, a menos que um login seja escolhido aqui ou para o proprietário."],
   "ce3527379f298d62": ["Este login está desconectado, então nada atua por ", { "i": 1, "v": "v" }, ". Entre nele novamente ou escolha outro."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " está definido no servidor, então substitui a conta padrão até ser removido."],
-  "9288c61f1db2c95f": ["O login escolhido está desconectado, e nenhum outro é usado no lugar dele. Entre nele novamente com ", ["cli"], " ou escolha outro."]
+  "9288c61f1db2c95f": ["O login escolhido está desconectado, e nenhum outro é usado no lugar dele. Entre nele novamente com ", ["cli"], " ou escolha outro."],
+  "52df9de87dd21855": "Empacotando as alterações",
+  "40efdce1407a32a8": "Enviando as alterações",
+  "2c4b71ad09e99726": ["Preparando os arquivos em ", ["machine"]]
 }

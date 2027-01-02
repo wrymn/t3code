@@ -15,6 +15,7 @@ import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { type M, mSource, msg } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
@@ -352,6 +353,23 @@ export const threadHandoffClosesComposer = (
   handoff: ThreadHandoff | null | undefined,
 ): handoff is Extract<ThreadHandoff, { state: "departing" | "departed" }> =>
   handoff?.state === "departing" || handoff?.state === "departed";
+
+/** What a move under way is doing now, or null when its host is too old to say. */
+export const threadHandoffStepLabel = (
+  handoff: Extract<ThreadHandoff, { state: "departing" }>,
+  resolve: M = mSource,
+): string | null => {
+  switch (handoff.step) {
+    case "packing":
+      return resolve(msg("Packing changes"));
+    case "uploading":
+      return resolve(msg("Uploading changes"));
+    case "setting-up":
+      return resolve(msg`Setting up files on ${{ machine: handoff.label }}`);
+    default:
+      return null;
+  }
+};
 
 const EXPIRY_WARNING_DAYS = 5;
 

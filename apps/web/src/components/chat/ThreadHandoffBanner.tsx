@@ -4,6 +4,7 @@ import { environmentTurnedOff } from "@t3tools/client-runtime/state/connections"
 import {
   threadAwaitsAdoption,
   threadHandoffClosesComposer,
+  threadHandoffStepLabel,
 } from "@t3tools/client-runtime/state/peerLinks";
 import {
   isAtomCommandInterrupted,
@@ -11,7 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { mSource, msg, useGT } from "gt-react";
+import { mSource, msg, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, MonitorUpIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -30,6 +31,7 @@ import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { AgentElapsed } from "./AgentElapsed";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 type HandoffShell = Pick<EnvironmentThreadShell, "environmentId" | "id" | "handoff"> & {
@@ -84,6 +86,7 @@ export function useThreadHandoffBannerItem(
   shell: HandoffShell | null | undefined,
 ): ComposerBannerStackItem | null {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
   const adopt = useAtomCommand(threadHandoffEnvironment.adopt, { reportFailure: false });
@@ -180,8 +183,37 @@ export function useThreadHandoffBannerItem(
           </Button>
         ),
       };
-    case "departing":
-      return { id, variant: "info", icon, title: gt`Moving to ${{ machine }}…` };
+    case "departing": {
+      const step = threadHandoffStepLabel(handoff, m);
+      return {
+        id,
+        variant: "info",
+        icon,
+        title: gt`Moving to ${{ machine }}…`,
+        ...(step === null
+          ? {}
+          : {
+              description: (
+                <>
+                  {step}
+                  {handoff.startedAt === undefined ? null : (
+                    <>
+                      {" · "}
+                      <AgentElapsed
+                        environmentId={shell.environmentId}
+                        agent={{
+                          status: "running",
+                          startedAt: handoff.startedAt,
+                          completedAt: null,
+                        }}
+                      />
+                    </>
+                  )}
+                </>
+              ),
+            }),
+      };
+    }
     case "departed": {
       const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
       return {

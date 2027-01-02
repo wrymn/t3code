@@ -8627,5 +8627,8 @@
   "62231e7cc643ba4d": "Iniciar un hilo normal",
   "9288c61f1db2c95f": ["La cuenta elegida ha cerrado sesión y no se usa ninguna otra en su lugar. Vuelve a iniciar sesión en ella con ", ["cli"], " o elige otra."],
   "98bfa199bea38636": "Sesión cerrada. Vuelve a iniciar sesión o elige otra.",
-  "6c12617533edc0e4": [["variable"], " está definido en el servidor y se usa salvo que se elija una cuenta aquí o para el propietario."]
+  "6c12617533edc0e4": [["variable"], " está definido en el servidor y se usa salvo que se elija una cuenta aquí o para el propietario."],
+  "52df9de87dd21855": "Empaquetando los cambios",
+  "40efdce1407a32a8": "Subiendo los cambios",
+  "2c4b71ad09e99726": ["Preparando los archivos en ", ["machine"]]
 }

@@ -13434,5 +13434,8 @@
   "6c12617533edc0e4": [["variable"], " está definido en el servidor y se usa salvo que se elija una cuenta aquí o para el propietario."],
   "ce3527379f298d62": ["Esta cuenta ha cerrado sesión, así que nada actúa en nombre de ", { "i": 1, "v": "v" }, ". Vuelve a iniciar sesión en ella o elige otra."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " está definido en el servidor, así que anula la cuenta predeterminada hasta que se quite."],
-  "9288c61f1db2c95f": ["La cuenta elegida ha cerrado sesión y no se usa ninguna otra en su lugar. Vuelve a iniciar sesión en ella con ", ["cli"], " o elige otra."]
+  "9288c61f1db2c95f": ["La cuenta elegida ha cerrado sesión y no se usa ninguna otra en su lugar. Vuelve a iniciar sesión en ella con ", ["cli"], " o elige otra."],
+  "52df9de87dd21855": "Empaquetando los cambios",
+  "40efdce1407a32a8": "Subiendo los cambios",
+  "2c4b71ad09e99726": ["Preparando los archivos en ", ["machine"]]
 }

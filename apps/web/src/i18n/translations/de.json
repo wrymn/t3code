@@ -13682,5 +13682,8 @@
   "6c12617533edc0e4": [["variable"], " ist auf dem Server gesetzt und wird verwendet, sofern hier oder für den Eigentümer keine Anmeldung gewählt ist."],
   "ce3527379f298d62": ["Diese Anmeldung ist abgemeldet, daher wird für ", { "i": 1, "v": "v" }, " nichts ausgeführt. Melde dich wieder damit an oder wähle eine andere."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " ist auf dem Server gesetzt und überschreibt daher das Standardkonto, bis es entfernt wird."],
-  "9288c61f1db2c95f": ["Der gewählte Login ist abgemeldet, und es wird kein anderer Login stattdessen verwendet. Melde dich mit ", ["cli"], " wieder damit an oder wähle einen anderen."]
+  "9288c61f1db2c95f": ["Der gewählte Login ist abgemeldet, und es wird kein anderer Login stattdessen verwendet. Melde dich mit ", ["cli"], " wieder damit an oder wähle einen anderen."],
+  "52df9de87dd21855": "Änderungen werden gepackt",
+  "40efdce1407a32a8": "Änderungen werden hochgeladen",
+  "2c4b71ad09e99726": ["Dateien werden auf ", ["machine"], " eingerichtet"]
 }

@@ -13487,5 +13487,8 @@
   "6c12617533edc0e4": [["variable"], " est défini sur le serveur et est utilisé sauf si un compte est choisi ici ou pour le propriétaire."],
   "ce3527379f298d62": ["Ce compte est déconnecté, donc rien n’agit pour ", { "i": 1, "v": "v" }, ". Reconnectez-le ou choisissez-en un autre."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " est défini sur le serveur et remplace donc le compte par défaut jusqu’à ce qu’il soit retiré."],
-  "9288c61f1db2c95f": ["Le compte choisi est déconnecté et aucun autre compte n’est utilisé à sa place. Reconnectez-le avec ", ["cli"], " ou choisissez-en un autre."]
+  "9288c61f1db2c95f": ["Le compte choisi est déconnecté et aucun autre compte n’est utilisé à sa place. Reconnectez-le avec ", ["cli"], " ou choisissez-en un autre."],
+  "52df9de87dd21855": "Préparation des modifications",
+  "40efdce1407a32a8": "Envoi des modifications",
+  "2c4b71ad09e99726": ["Mise en place des fichiers sur ", ["machine"]]
 }

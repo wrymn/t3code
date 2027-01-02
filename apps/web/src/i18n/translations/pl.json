@@ -14301,5 +14301,8 @@
   "6c12617533edc0e4": [["variable"], " jest ustawione na serwerze i jest używane, o ile nie wybrano konta tutaj lub dla właściciela."],
   "ce3527379f298d62": ["To konto jest wylogowane, więc nic nie działa w imieniu ", { "i": 1, "v": "v" }, ". Zaloguj się na nie ponownie lub wybierz inne."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " jest ustawiona na serwerze, więc nadpisuje konto domyślne, dopóki nie zostanie usunięta."],
-  "9288c61f1db2c95f": ["Wybrane konto jest wylogowane i żadne inne nie jest używane w jego miejsce. Zaloguj się na nie ponownie przez ", ["cli"], " lub wybierz inne."]
+  "9288c61f1db2c95f": ["Wybrane konto jest wylogowane i żadne inne nie jest używane w jego miejsce. Zaloguj się na nie ponownie przez ", ["cli"], " lub wybierz inne."],
+  "52df9de87dd21855": "Pakowanie zmian",
+  "40efdce1407a32a8": "Przesyłanie zmian",
+  "2c4b71ad09e99726": ["Przygotowywanie plików na ", ["machine"]]
 }

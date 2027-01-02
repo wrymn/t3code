@@ -13174,5 +13174,8 @@
   "6c12617533edc0e4": [["variable"], " är satt på servern och används om ingen inloggning är vald här eller för ägaren."],
   "ce3527379f298d62": ["Den här inloggningen är utloggad, så inget utförs för ", { "i": 1, "v": "v" }, ". Logga in på den igen eller välj en annan."],
   "1b068ac13fa8fd50": [{ "i": 1, "v": "v" }, " är angiven på servern, så den åsidosätter standardkontot tills den tas bort."],
-  "9288c61f1db2c95f": ["Den valda inloggningen är utloggad och ingen annan används i dess ställe. Logga in på den igen med ", ["cli"], " eller välj en annan."]
+  "9288c61f1db2c95f": ["Den valda inloggningen är utloggad och ingen annan används i dess ställe. Logga in på den igen med ", ["cli"], " eller välj en annan."],
+  "52df9de87dd21855": "Paketerar ändringarna",
+  "40efdce1407a32a8": "Laddar upp ändringarna",
+  "2c4b71ad09e99726": ["Förbereder filerna på ", ["machine"]]
 }
