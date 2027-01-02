@@ -14304,5 +14304,9 @@
   "9288c61f1db2c95f": ["Wybrane konto jest wylogowane i żadne inne nie jest używane w jego miejsce. Zaloguj się na nie ponownie przez ", ["cli"], " lub wybierz inne."],
   "52df9de87dd21855": "Pakowanie zmian",
   "40efdce1407a32a8": "Przesyłanie zmian",
-  "2c4b71ad09e99726": ["Przygotowywanie plików na ", ["machine"]]
+  "2c4b71ad09e99726": ["Przygotowywanie plików na ", ["machine"]],
+  "12c4950da9296d23": "Zamykaj aplikacje otwarte przez agentów",
+  "5148c4a6f972fd74": "Na Macu zamyka aplikacje otwarte przez agenta Claude, takie jak Unity Editor, gdy jego wątek zostanie dokończony lub sesja się zakończy. Niezapisane w nich zmiany przepadną. Inni agenci zawsze zostawiają aplikacje otwarte.",
+  "78b8095f64f2511d": "Przywróć domyślne zamykanie aplikacji otwartych przez agentów",
+  "0d314bae6b1987ff": "macos aplikacja unity editor zamknij zakończ zabij dokończ zostaw otwarte"
 }

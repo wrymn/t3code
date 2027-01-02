@@ -13685,5 +13685,9 @@
   "9288c61f1db2c95f": ["Der gewählte Login ist abgemeldet, und es wird kein anderer Login stattdessen verwendet. Melde dich mit ", ["cli"], " wieder damit an oder wähle einen anderen."],
   "52df9de87dd21855": "Änderungen werden gepackt",
   "40efdce1407a32a8": "Änderungen werden hochgeladen",
-  "2c4b71ad09e99726": ["Dateien werden auf ", ["machine"], " eingerichtet"]
+  "2c4b71ad09e99726": ["Dateien werden auf ", ["machine"], " eingerichtet"],
+  "12c4950da9296d23": "Von Agents geöffnete Apps schließen",
+  "5148c4a6f972fd74": "Auf einem Mac Apps wie den Unity Editor schließen, die ein Claude-Agent geöffnet hat, wenn sein Thread erledigt oder seine Sitzung beendet wird. Nicht gespeicherte Änderungen darin gehen verloren. Andere Agents lassen Apps immer geöffnet.",
+  "78b8095f64f2511d": "Schließen von Agents geöffneter Apps auf Standard zurücksetzen",
+  "0d314bae6b1987ff": "macos app unity editor beenden schließen erledigt geöffnet lassen"
 }

@@ -12903,5 +12903,9 @@
   "9288c61f1db2c95f": ["The chosen login is signed out, and no other login is used in its place. Sign in to it again with ", ["cli"], ", or choose another."],
   "52df9de87dd21855": "Packing changes",
   "40efdce1407a32a8": "Uploading changes",
-  "2c4b71ad09e99726": ["Setting up files on ", ["machine"]]
+  "2c4b71ad09e99726": ["Setting up files on ", ["machine"]],
+  "12c4950da9296d23": "Close apps agents opened",
+  "5148c4a6f972fd74": "On a Mac, close apps a Claude agent opened, such as the Unity Editor, when its thread settles or its session ends. Unsaved changes in them are lost. Other agents always leave apps open.",
+  "78b8095f64f2511d": "Reset close apps agents opened to default",
+  "0d314bae6b1987ff": "macos app unity editor quit kill settle keep open"
 }

@@ -3650,6 +3650,7 @@ it.effect(
       const freshSession = ProviderSessionId.make("fresh-session");
       const probes = yield* Queue.unbounded<boolean>();
       const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
+      const closingReasons: Array<string> = [];
       const portDiscoveryLayer = PortScanner.layerTestWith({
         hasAgentServerForThreads: (threadIds, scope) =>
           Ref.get(listeningThreads).pipe(
@@ -3726,6 +3727,11 @@ it.effect(
         yield* manager.detach({ providerSessionId, threadId, detail: "Thread settled." });
         assert.isFalse(yield* manager.isLive(providerSessionId));
         assert.equal((yield* Ref.get(state)).closeCount, 3);
+        assert.deepEqual(closingReasons, [
+          "The agent's session was idle.",
+          "The agent's session was idle.",
+          "Thread settled.",
+        ]);
       }).pipe(
         Effect.provide(
           layerTest({
@@ -3736,6 +3742,9 @@ it.effect(
             backgroundTasksEndWithProcess: false,
             eventStreamsEnded,
             portDiscoveryLayer,
+            runtime: {
+              noteClosing: ({ reason }) => Effect.sync(() => void closingReasons.push(reason)),
+            },
           }),
         ),
         Effect.scoped,

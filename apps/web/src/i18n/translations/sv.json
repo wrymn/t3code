@@ -13177,5 +13177,9 @@
   "9288c61f1db2c95f": ["Den valda inloggningen är utloggad och ingen annan används i dess ställe. Logga in på den igen med ", ["cli"], " eller välj en annan."],
   "52df9de87dd21855": "Paketerar ändringarna",
   "40efdce1407a32a8": "Laddar upp ändringarna",
-  "2c4b71ad09e99726": ["Förbereder filerna på ", ["machine"]]
+  "2c4b71ad09e99726": ["Förbereder filerna på ", ["machine"]],
+  "12c4950da9296d23": "Stäng appar som agenter öppnat",
+  "5148c4a6f972fd74": "På en Mac stängs appar som en Claude-agent har öppnat, till exempel Unity Editor, när tråden markeras som klar eller sessionen tar slut. Ändringar som inte sparats i dem går förlorade. Andra agenter lämnar alltid appar öppna.",
+  "78b8095f64f2511d": "Återställ stängning av appar som agenter öppnat till standard",
+  "0d314bae6b1987ff": "macos app unity editor avsluta stäng döda klar behåll öppen"
 }

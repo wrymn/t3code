@@ -13437,5 +13437,9 @@
   "9288c61f1db2c95f": ["La cuenta elegida ha cerrado sesión y no se usa ninguna otra en su lugar. Vuelve a iniciar sesión en ella con ", ["cli"], " o elige otra."],
   "52df9de87dd21855": "Empaquetando los cambios",
   "40efdce1407a32a8": "Subiendo los cambios",
-  "2c4b71ad09e99726": ["Preparando los archivos en ", ["machine"]]
+  "2c4b71ad09e99726": ["Preparando los archivos en ", ["machine"]],
+  "12c4950da9296d23": "Cerrar las apps abiertas por agentes",
+  "5148c4a6f972fd74": "En un Mac, cierra las apps que abrió un agente de Claude, como Unity Editor, cuando su hilo se resuelve o termina su sesión. Se pierden los cambios sin guardar en ellas. Los demás agentes siempre dejan las apps abiertas.",
+  "78b8095f64f2511d": "Restablecer el cierre de apps abiertas por agentes",
+  "0d314bae6b1987ff": "macos app unity editor cerrar salir matar resolver mantener abierta"
 }

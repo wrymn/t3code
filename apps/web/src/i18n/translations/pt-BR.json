@@ -13391,5 +13391,9 @@
   "9288c61f1db2c95f": ["O login escolhido está desconectado, e nenhum outro é usado no lugar dele. Entre nele novamente com ", ["cli"], " ou escolha outro."],
   "52df9de87dd21855": "Empacotando as alterações",
   "40efdce1407a32a8": "Enviando as alterações",
-  "2c4b71ad09e99726": ["Preparando os arquivos em ", ["machine"]]
+  "2c4b71ad09e99726": ["Preparando os arquivos em ", ["machine"]],
+  "12c4950da9296d23": "Fechar apps abertos por agentes",
+  "5148c4a6f972fd74": "Em um Mac, fecha os apps que um agente do Claude abriu, como o Unity Editor, quando a thread é concluída ou a sessão termina. As alterações não salvas neles são perdidas. Outros agentes sempre deixam os apps abertos.",
+  "78b8095f64f2511d": "Redefinir o fechamento de apps abertos por agentes para o padrão",
+  "0d314bae6b1987ff": "macos app unity editor fechar encerrar matar concluir manter aberto"
 }

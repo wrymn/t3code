@@ -13490,5 +13490,9 @@
   "9288c61f1db2c95f": ["Le compte choisi est déconnecté et aucun autre compte n’est utilisé à sa place. Reconnectez-le avec ", ["cli"], " ou choisissez-en un autre."],
   "52df9de87dd21855": "Préparation des modifications",
   "40efdce1407a32a8": "Envoi des modifications",
-  "2c4b71ad09e99726": ["Mise en place des fichiers sur ", ["machine"]]
+  "2c4b71ad09e99726": ["Mise en place des fichiers sur ", ["machine"]],
+  "12c4950da9296d23": "Fermer les apps ouvertes par les agents",
+  "5148c4a6f972fd74": "Sur un Mac, ferme les apps ouvertes par un agent Claude, comme Unity Editor, lorsque son fil est clos ou que sa session se termine. Les modifications non enregistrées y sont perdues. Les autres agents laissent toujours les apps ouvertes.",
+  "78b8095f64f2511d": "Réinitialiser la fermeture des apps ouvertes par les agents",
+  "0d314bae6b1987ff": "macos app unity editor quitter fermer tuer clore garder ouverte"
 }
