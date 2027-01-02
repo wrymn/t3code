@@ -140,6 +140,7 @@ import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
+import { DiffOpenFileButton } from "./diffs/DiffOpenFileButton";
 import { RelativeTime } from "./RelativeTime";
 import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
 import {
@@ -226,6 +227,7 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
   error,
   truncated,
   onRetry,
+  onOpenFile,
 }: {
   filePath: string;
   workspaceRoot: string | undefined;
@@ -233,12 +235,14 @@ const DiffFileHeaderSuffix = memo(function DiffFileHeaderSuffix({
   error: boolean;
   truncated: boolean;
   onRetry: (path: string) => void;
+  onOpenFile: (path: string) => void;
 }) {
   return (
     <>
       <span data-diff-copy-path className="inline-flex">
         <DiffFilePathCopyButton filePath={filePath} workspaceRoot={workspaceRoot} />
       </span>
+      <DiffOpenFileButton filePath={filePath} onOpenFile={onOpenFile} />
       {hasStat && (error || truncated) ? (
         <DiffFileStatus error={error} retry={() => onRetry(filePath)} />
       ) : null}
@@ -2134,8 +2138,13 @@ export default function DiffPanel({
                   onKeyDownCapture={cancelCodeViewReveal}
                   onClickCapture={(event) => {
                     const action = getDiffHeaderClickAction(event.nativeEvent);
-                    if (action?.type === "open") openDiffFile(action.filePath);
-                    else if (action?.type === "toggle") toggleDiffFileCollapsed(action.fileKey);
+                    if (action?.type === "toggle") toggleDiffFileCollapsed(action.fileKey);
+                    else if (action?.type === "open") {
+                      const file = codeViewFiles.find(
+                        (candidate) => candidate.filePath === action.filePath,
+                      );
+                      if (file) toggleDiffFileCollapsed(file.fileKey);
+                    }
                   }}
                   onContextMenuCapture={(event) => {
                     const filePath = getDiffHeaderTitle(event.nativeEvent);
@@ -2184,6 +2193,7 @@ export default function DiffPanel({
                           error={state?.error ?? false}
                           truncated={state?.truncated ?? false}
                           onRetry={retry}
+                          onOpenFile={openDiffFile}
                         />
                       );
                     }}

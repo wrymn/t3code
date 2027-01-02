@@ -14234,5 +14234,7 @@
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Zajęte",
   "2fcacf2ba4a5d09b": ["Wolne checkouty: ", ["free"], " z ", ["total"]],
-  "58947c3930f6feee": "Wróć do urządzeń"
+  "58947c3930f6feee": "Wróć do urządzeń",
+  "9dc0c5b42248250a": ["Otwórz ", ["filePath"], " w karcie"],
+  "718a31f94b7fb542": "Otwórz plik w karcie"
 }

@@ -341,7 +341,7 @@ it.each([
     </RegistryContext.Provider>,
   );
   await expect.element(screen.getByRole("button", { name: "Repository: api" })).toBeVisible();
-  await userEvent.click(screen.getByText(path, { exact: true }));
+  await userEvent.click(screen.getByRole("button", { name: `Open ${path} in a tab`, exact: true }));
   const { activeSurfaceId } = selectThreadRightPanelState(
     useRightPanelStore.getState().byThreadKey,
     context.threadRef,
@@ -675,7 +675,9 @@ it("opens a tool call diff expanded and uses the path its agent recorded", async
   await expect
     .element(screen.getByRole("button", { name: "Collapse src/a.ts", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
-  await userEvent.click(screen.getByText("src/a.ts", { exact: true }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Open src/a.ts in a tab", exact: true }),
+  );
   await vi.waitFor(() =>
     expect(
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, context.threadRef),

@@ -13107,5 +13107,7 @@
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Upptagen",
   "2fcacf2ba4a5d09b": ["Lediga utcheckningar: ", ["free"], " av ", ["total"]],
-  "58947c3930f6feee": "Tillbaka till enheter"
+  "58947c3930f6feee": "Tillbaka till enheter",
+  "9dc0c5b42248250a": ["Öppna ", ["filePath"], " i en flik"],
+  "718a31f94b7fb542": "Öppna filen i en flik"
 }

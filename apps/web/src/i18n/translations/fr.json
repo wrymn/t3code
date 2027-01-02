@@ -13420,5 +13420,7 @@
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Occupé",
   "2fcacf2ba4a5d09b": ["Checkouts libres : ", ["free"], " sur ", ["total"]],
-  "58947c3930f6feee": "Retour aux appareils"
+  "58947c3930f6feee": "Retour aux appareils",
+  "9dc0c5b42248250a": ["Ouvrir ", ["filePath"], " dans un onglet"],
+  "718a31f94b7fb542": "Ouvrir le fichier dans un onglet"
 }

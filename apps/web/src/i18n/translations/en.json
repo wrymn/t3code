@@ -12833,5 +12833,7 @@
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Taken",
   "2fcacf2ba4a5d09b": [["free"], " of ", ["total"], " slots free"],
-  "58947c3930f6feee": "Back to devices"
+  "58947c3930f6feee": "Back to devices",
+  "9dc0c5b42248250a": ["Open ", ["filePath"], " in a tab"],
+  "718a31f94b7fb542": "Open file in a tab"
 }

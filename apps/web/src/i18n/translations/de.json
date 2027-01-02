@@ -13615,5 +13615,7 @@
   "8820b990cf5b962c": "RAM",
   "002171bd4d594f59": "Belegt",
   "2fcacf2ba4a5d09b": ["Freie Checkouts: ", ["free"], " von ", ["total"]],
-  "58947c3930f6feee": "Zurück zu den Geräten"
+  "58947c3930f6feee": "Zurück zu den Geräten",
+  "9dc0c5b42248250a": [["filePath"], " in einem Tab öffnen"],
+  "718a31f94b7fb542": "Datei in einem Tab öffnen"
 }
