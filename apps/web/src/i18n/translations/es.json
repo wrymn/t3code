@@ -13356,5 +13356,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Movido,", "other": ["Movidos ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Quitado,", "other": ["Quitados ", ["count"], ","] }]],
   "40bd74cc95beb06e": "No se pudo quitar el hilo del capitán",
-  "5aabe752b834d77e": "No se pudo mover el hilo al capitán"
+  "5aabe752b834d77e": "No se pudo mover el hilo al capitán",
+  "acb4904f4fe61a52": "Libre",
+  "add606422669c323": ["¿Empezar en ", ["checkout"], " de todos modos?"],
+  "e6fb674226ac03d6": ["«", ["title"], "» está trabajando ahí ahora. Dos agentes en un mismo checkout causan conflictos."],
+  "0434ae938554d807": ["«", ["title"], "» sigue abierto ahí y puede tener cambios sin terminar."],
+  "47977483ea9844e9": "Empezar de todos modos",
+  "cf4726825a3edca0": "Abrir ese hilo",
+  "adc98b17ebff7376": ["Probar ", ["name"], " antes para los hilos nuevos"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Ocupado",
+  "2fcacf2ba4a5d09b": ["Checkouts libres: ", ["free"], " de ", ["total"]]
 }

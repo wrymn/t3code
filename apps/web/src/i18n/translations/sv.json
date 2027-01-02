@@ -13096,5 +13096,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Flyttad,", "other": ["Flyttade ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Borttagen,", "other": ["Borttagna ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Det gick inte att ta bort tråden från kaptenen",
-  "5aabe752b834d77e": "Det gick inte att flytta tråden till kaptenen"
+  "5aabe752b834d77e": "Det gick inte att flytta tråden till kaptenen",
+  "acb4904f4fe61a52": "Ledig",
+  "add606422669c323": ["Starta i ", ["checkout"], " ändå?"],
+  "e6fb674226ac03d6": ["”", ["title"], "” arbetar där just nu. Två agenter i samma utcheckning orsakar konflikter."],
+  "0434ae938554d807": ["”", ["title"], "” är fortfarande öppen där och kan ha oavslutade ändringar."],
+  "47977483ea9844e9": "Starta ändå",
+  "cf4726825a3edca0": "Öppna den tråden",
+  "adc98b17ebff7376": ["Prova ", ["name"], " tidigare för nya trådar"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Upptagen",
+  "2fcacf2ba4a5d09b": ["Lediga utcheckningar: ", ["free"], " av ", ["total"]]
 }

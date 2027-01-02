@@ -384,6 +384,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { CheckoutSlotGrid } from "./CheckoutSlotGrid";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -441,6 +442,7 @@ import {
   resolveEffectiveEnvMode,
   resolveLocalCheckoutBranchMismatch,
   shouldShowComposerContextStrip,
+  hasRunTargetChoice,
   shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
 import {
@@ -1563,7 +1565,7 @@ export default function ChatView(props: ChatViewProps) {
     ) ?? null;
   const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
+    canPickEnvironment: hasRunTargetChoice(logicalProjectEnvironments),
   });
 
   const pullRequestLinking = usePullRequestLinking(environmentId);
@@ -1652,7 +1654,10 @@ export default function ChatView(props: ChatViewProps) {
   // rule out a started thread: one whose machine is offline never loads its
   // messages, so it would otherwise be offered a machine picker that does nothing.
   const canChangeEnvironment =
-    hasMultipleEnvironments && !machineLocked && draftId !== null && !draftThread?.promotedTo;
+    hasRunTargetChoice(logicalProjectEnvironments) &&
+    !machineLocked &&
+    draftId !== null &&
+    !draftThread?.promotedTo;
 
   const loadBalancingSettings = useClientSettings((settings) => ({
     loadBalancingEnabled: settings.loadBalancingEnabled,
@@ -4653,6 +4658,13 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
+                        <CheckoutSlotGrid
+                          draftId={draftId}
+                          activeProjectRef={activeProjectRef}
+                          locked={machineLocked}
+                          runTargets={logicalProjectEnvironments}
+                          onEnvironmentChange={onEnvironmentChangeStable}
+                        />
                         <DraftHeroHeadline
                           draftId={draftId}
                           activeProjectRef={activeProjectRef}

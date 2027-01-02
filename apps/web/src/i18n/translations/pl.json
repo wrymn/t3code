@@ -14223,5 +14223,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Przekazane,", "few": ["Przekazane ", ["count"], ","], "many": ["Przekazane ", ["count"], ","], "other": ["Przekazane ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Zabrane,", "few": ["Zabrane ", ["count"], ","], "many": ["Zabrane ", ["count"], ","], "other": ["Zabrane ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Nie udało się zabrać wątku kapitanowi",
-  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi"
+  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi",
+  "acb4904f4fe61a52": "Wolne",
+  "add606422669c323": ["Mimo to rozpocząć w ", ["checkout"], "?"],
+  "e6fb674226ac03d6": ["„", ["title"], "” właśnie tam pracuje. Dwóch agentów w jednym checkoucie powoduje konflikty."],
+  "0434ae938554d807": ["„", ["title"], "” jest tam nadal otwarty i może mieć niedokończone zmiany."],
+  "47977483ea9844e9": "Rozpocznij mimo to",
+  "cf4726825a3edca0": "Otwórz ten wątek",
+  "adc98b17ebff7376": ["Używaj ", ["name"], " wcześniej dla nowych wątków"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Zajęte",
+  "2fcacf2ba4a5d09b": ["Wolne checkouty: ", ["free"], " z ", ["total"]]
 }

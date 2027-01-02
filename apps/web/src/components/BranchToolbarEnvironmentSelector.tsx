@@ -3,7 +3,7 @@ import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useAtomValue } from "@effect/atom-react";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { PlusIcon, ScaleIcon } from "lucide-react";
 import { Fragment, memo, useState } from "react";
 import { T, useGT } from "gt-react";
@@ -14,7 +14,16 @@ import {
   useSetEnvironmentPinned,
 } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
-import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
+import {
+  activeEnvironmentPickerValue,
+  ADD_TO_MACHINE_LABEL_CLASS,
+  environmentPickerRows,
+  environmentPickerValue,
+  parseEnvironmentPickerValue,
+  type EnvironmentOption,
+} from "./BranchToolbar.logic";
+import { CheckoutHolderLabel } from "./CheckoutHolderLabel";
+import { CheckoutMoveUpButton } from "./CheckoutMoveUpButton";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useComposerMenuProps } from "./chat/composerEventScope";
@@ -35,21 +44,23 @@ interface BranchToolbarEnvironmentSelectorProps {
   onAutoEnvironment?: (() => void) | undefined;
   envLocked: boolean;
   environmentId: EnvironmentId;
+  projectId?: ProjectId | null;
   availableEnvironments: readonly EnvironmentOption[];
-  onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  onEnvironmentChange?: (environmentId: EnvironmentId, projectId?: ProjectId) => void;
   onAddToMachine?: (() => void) | undefined;
 }
 
 // Action values cannot collide with server-minted environment IDs.
 const AUTO_VALUE = "action:auto";
 const ADD_MACHINE_VALUE = "action:add-machine";
-const environmentValue = (id: EnvironmentId) => `env:${id}`;
+const ENVIRONMENT_PREFIX = "env:";
 
 export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvironmentSelector({
   autoEnvironmentLabel,
   onAutoEnvironment,
   envLocked,
   environmentId,
+  projectId = null,
   availableEnvironments,
   onEnvironmentChange,
   onAddToMachine,
@@ -64,19 +75,29 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
   const orderedEnvironments = useOrderWhileOpen(
     availableEnvironments,
     (env) => env.environmentId,
-    open,
+    // A moved checkout shows its new place at once.
+    open && !availableEnvironments.some((env) => env.orderable),
   );
   const activeEnvironment =
     availableEnvironments.find((env) => env.environmentId === environmentId) ?? null;
+  const activeLabel =
+    (activeEnvironment &&
+      environmentPickerRows(activeEnvironment).find(
+        (row) => row.projectId === null || row.projectId === projectId,
+      )?.label) ??
+    activeEnvironment?.label;
+  const activeValue = `${ENVIRONMENT_PREFIX}${activeEnvironmentPickerValue(availableEnvironments, environmentId, projectId)}`;
 
   const environmentItems = [
     ...(onAutoEnvironment
       ? [{ value: AUTO_VALUE, label: autoEnvironmentLabel ?? gt`Auto balance` }]
       : []),
-    ...orderedEnvironments.map((env) => ({
-      value: environmentValue(env.environmentId),
-      label: env.label,
-    })),
+    ...orderedEnvironments.flatMap((env) =>
+      environmentPickerRows(env).map((row) => ({
+        value: `${ENVIRONMENT_PREFIX}${environmentPickerValue(env.environmentId, row.projectId)}`,
+        label: row.label,
+      })),
+    ),
     ...(onAddToMachine ? [{ value: ADD_MACHINE_VALUE, label: gt`Add to another machine` }] : []),
   ];
 
@@ -93,15 +114,13 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           className="size-3 shrink-0"
         />
         <ComposerContextLabel>
-          <span dir={activeEnvironment ? textDirection(activeEnvironment.label) : undefined}>
-            {activeEnvironment?.label ?? gt`Run on`}
+          <span dir={activeLabel ? textDirection(activeLabel) : undefined}>
+            {activeLabel ?? gt`Run on`}
           </span>
         </ComposerContextLabel>
       </span>
     );
-    return (
-      <SharedTooltipTrigger render={lockedRow} label={activeEnvironment?.label ?? gt`Run on`} />
-    );
+    return <SharedTooltipTrigger render={lockedRow} label={activeLabel ?? gt`Run on`} />;
   }
 
   const triggerLabel = autoEnvironmentLabel ?? activeEnvironment?.label;
@@ -110,14 +129,15 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
       modal={false}
       open={open}
       onOpenChange={setOpen}
-      value={autoEnvironmentLabel ? AUTO_VALUE : environmentValue(environmentId)}
+      value={autoEnvironmentLabel ? AUTO_VALUE : activeValue}
       onValueChange={(value) => {
         if (value === ADD_MACHINE_VALUE) {
           onAddToMachine?.();
         } else if (value === AUTO_VALUE) {
           onAutoEnvironment?.();
-        } else if (value?.startsWith("env:")) {
-          onEnvironmentChange?.(value.slice(4) as EnvironmentId);
+        } else if (value?.startsWith(ENVIRONMENT_PREFIX)) {
+          const target = parseEnvironmentPickerValue(value.slice(ENVIRONMENT_PREFIX.length));
+          onEnvironmentChange?.(target.environmentId, target.projectId ?? undefined);
         }
       }}
       items={environmentItems}
@@ -134,7 +154,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
         }
         label={
           <>
-            {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
+            {autoEnvironmentLabel ?? activeLabel ?? gt`Run on`}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
         }
@@ -161,7 +181,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             keybindings,
             orderedEnvironments,
             (env) => env.environmentId,
-            (env) => setEnvironmentPinned(env.environmentId, !env.pinned),
+            (env) => !env.orderable && setEnvironmentPinned(env.environmentId, !env.pinned),
           )
         }
         {...composerFloatingLayerProps}
@@ -192,26 +212,39 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             return (
               <Fragment key={env.environmentId}>
                 {showPinnedBreak ? <SelectSeparator /> : null}
-                <SelectItem
-                  value={environmentValue(env.environmentId)}
-                  data-pin-item-id={env.environmentId}
-                  disabled={
-                    onEnvironmentChange === undefined && env.environmentId !== environmentId
-                  }
-                >
-                  <span className="flex w-full min-w-0 items-center gap-1.5">
-                    <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate" dir={textDirection(env.label)}>
-                      {env.label}
+                {environmentPickerRows(env).map((row) => (
+                  <SelectItem
+                    key={row.key}
+                    value={`${ENVIRONMENT_PREFIX}${environmentPickerValue(env.environmentId, row.projectId)}`}
+                    data-pin-item-id={env.environmentId}
+                    disabled={
+                      onEnvironmentChange === undefined && env.environmentId !== environmentId
+                    }
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-1.5">
+                      <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate" dir={textDirection(row.label)}>
+                        {row.label}
+                      </span>
+                      <CheckoutHolderLabel holder={row.holder} />
+                      {row.orderProjectId !== null ? (
+                        <CheckoutMoveUpButton
+                          environments={orderedEnvironments}
+                          environmentId={env.environmentId}
+                          projectId={row.orderProjectId}
+                          label={row.label}
+                        />
+                      ) : row.projectId === null ? (
+                        <ProjectPinButton
+                          name={env.label}
+                          pinned={env.pinned === true}
+                          shortcutLabel={pinShortcutLabel}
+                          onToggle={() => setEnvironmentPinned(env.environmentId, !env.pinned)}
+                        />
+                      ) : null}
                     </span>
-                    <ProjectPinButton
-                      name={env.label}
-                      pinned={env.pinned === true}
-                      shortcutLabel={pinShortcutLabel}
-                      onToggle={() => setEnvironmentPinned(env.environmentId, !env.pinned)}
-                    />
-                  </span>
-                </SelectItem>
+                  </SelectItem>
+                ))}
               </Fragment>
             );
           })}

@@ -13409,5 +13409,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Confié,", "other": [["count"], " confiés,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Retiré,", "other": [["count"], " retirés,"] }]],
   "40bd74cc95beb06e": "Impossible de retirer le fil au capitaine",
-  "5aabe752b834d77e": "Impossible de confier le fil au capitaine"
+  "5aabe752b834d77e": "Impossible de confier le fil au capitaine",
+  "acb4904f4fe61a52": "Libre",
+  "add606422669c323": ["Démarrer quand même dans ", ["checkout"], " ?"],
+  "e6fb674226ac03d6": ["« ", ["title"], " » y travaille en ce moment. Deux agents dans un même checkout provoquent des conflits."],
+  "0434ae938554d807": ["« ", ["title"], " » y est encore ouvert et peut avoir des modifications inachevées."],
+  "47977483ea9844e9": "Démarrer quand même",
+  "cf4726825a3edca0": "Ouvrir ce fil",
+  "adc98b17ebff7376": ["Essayer ", ["name"], " plus tôt pour les nouveaux fils"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Occupé",
+  "2fcacf2ba4a5d09b": ["Checkouts libres : ", ["free"], " sur ", ["total"]]
 }

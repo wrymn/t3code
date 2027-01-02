@@ -12822,5 +12822,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Moved,", "other": ["Moved ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Removed,", "other": ["Removed ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Could not remove the thread from the captain",
-  "5aabe752b834d77e": "Could not move the thread to the captain"
+  "5aabe752b834d77e": "Could not move the thread to the captain",
+  "acb4904f4fe61a52": "Free",
+  "add606422669c323": ["Start in ", ["checkout"], " anyway?"],
+  "e6fb674226ac03d6": ["\"", ["title"], "\" is working there now. Two agents in one checkout cause conflicts."],
+  "0434ae938554d807": ["\"", ["title"], "\" is still open there and may have unfinished changes."],
+  "47977483ea9844e9": "Start anyway",
+  "cf4726825a3edca0": "Open that thread",
+  "adc98b17ebff7376": ["Try ", ["name"], " earlier for new threads"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Taken",
+  "2fcacf2ba4a5d09b": [["free"], " of ", ["total"], " slots free"]
 }

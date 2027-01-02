@@ -393,7 +393,10 @@ export function isSubfolderOfRepositoryGroup(
   );
 }
 
-/** Each checkout's name in a thread row: its group's, except a subfolder, which keeps its own title. */
+/**
+ * Each checkout's name in a thread row: its group's, except a subfolder or one of several checkouts
+ * on the same machine, which keep their own title.
+ */
 export function projectDisplayNamesByKey(
   projects: ReadonlyArray<EnvironmentProject>,
   groups: ReadonlyArray<Pick<ProjectGroup, "key" | "label" | "memberProjectRefs">>,
@@ -406,9 +409,14 @@ export function projectDisplayNamesByKey(
       group.memberProjectRefs.map((ref) => {
         const key = `${ref.environmentId}:${ref.projectId}` as const;
         const project = projectByKey.get(key);
+        const checkoutsOnMachine = group.memberProjectRefs.filter(
+          (member) => member.environmentId === ref.environmentId,
+        ).length;
         return [
           key,
-          project && isSubfolderOfRepositoryGroup(group.key, project) ? project.title : group.label,
+          project && (checkoutsOnMachine > 1 || isSubfolderOfRepositoryGroup(group.key, project))
+            ? project.title
+            : group.label,
         ] as const;
       }),
     ),

@@ -13604,5 +13604,15 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Übergeben,", "other": [["count"], " übergeben,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Zurückgenommen,", "other": [["count"], " zurückgenommen,"] }]],
   "40bd74cc95beb06e": "Der Thread konnte nicht vom Captain zurückgenommen werden",
-  "5aabe752b834d77e": "Der Thread konnte nicht an den Captain übergeben werden"
+  "5aabe752b834d77e": "Der Thread konnte nicht an den Captain übergeben werden",
+  "acb4904f4fe61a52": "Frei",
+  "add606422669c323": ["Trotzdem in ", ["checkout"], " starten?"],
+  "e6fb674226ac03d6": ["„", ["title"], "“ arbeitet dort gerade. Zwei Agenten in einem Checkout verursachen Konflikte."],
+  "0434ae938554d807": ["„", ["title"], "“ ist dort noch offen und hat vielleicht unfertige Änderungen."],
+  "47977483ea9844e9": "Trotzdem starten",
+  "cf4726825a3edca0": "Diesen Thread öffnen",
+  "adc98b17ebff7376": [["name"], " für neue Threads früher verwenden"],
+  "8820b990cf5b962c": "RAM",
+  "002171bd4d594f59": "Belegt",
+  "2fcacf2ba4a5d09b": ["Freie Checkouts: ", ["free"], " von ", ["total"]]
 }

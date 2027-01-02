@@ -65,6 +65,7 @@ import {
 } from "../../lib/layout";
 import type { ThreadListFilters } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { resolveCheckoutHolders } from "@t3tools/client-runtime/state/checkout-holders";
 import { useProjects } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentThreadShells } from "../../state/threads";
@@ -666,6 +667,11 @@ function AdaptiveWorkspaceLayoutContent(
             listEnvironmentId,
             connectedEnvironmentIds,
             saved?.lastThreadProject,
+            resolveCheckoutHolders(
+              appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+              projects,
+              new Date().toISOString(),
+            ),
           )
         : undefined,
       lastProject: saved?.lastThreadProject,

@@ -3,6 +3,7 @@ import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { msg } from "gt-react";
 import { delegatedChildIsWorking } from "@t3tools/client-runtime/state/models";
+import { makeCheckoutHoldersAtom } from "@t3tools/client-runtime/state/checkout-holders";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentProject,
@@ -55,6 +56,11 @@ import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
 
 const EMPTY_THREAD_REFS: ReadonlyArray<ScopedThreadRef> = Object.freeze([]);
 const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
+
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(
+  environmentThreadShells.quietThreadShellsAtom,
+  environmentProjects.projectsAtom,
+).pipe(Atom.withLabel("web-checkout-holders"));
 
 const EMPTY_PROJECT_ATOM = Atom.make<EnvironmentProject | null>(null).pipe(
   Atom.withLabel("web-project:empty"),
@@ -123,6 +129,11 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
  */
 export function useServerConfigs() {
   return useAtomValue(environmentPresentations.serverConfigsAtom);
+}
+
+/** Which open thread holds each checkout; see resolveCheckoutHolders. */
+export function useCheckoutHolders() {
+  return useAtomValue(checkoutHoldersAtom);
 }
 
 function sameEnvironmentIdSet(

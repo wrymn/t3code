@@ -33,7 +33,7 @@ import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { useProjects, useServerConfigs } from "../../state/entities";
+import { useCheckoutHolders, useProjects, useServerConfigs } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -176,6 +176,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const gt = useGT();
   const m = useMessages();
   const projects = useProjects();
+  const checkoutHolders = useCheckoutHolders();
   const [searchText, setSearchText] = useState("");
   const { selectedEnvironmentId, setProject } = useNewTaskFlow();
   const projectScopes = useNewTaskProjectScopes();
@@ -553,6 +554,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   scope,
                   selectedEnvironmentId,
                   connectedEnvironmentIds,
+                  checkoutHolders,
                 );
                 if (Platform.OS === "android") {
                   return (

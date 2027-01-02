@@ -18,7 +18,6 @@ import {
 } from "electron-updater";
 
 import { CLOSE_INHERITED_FDS_THEN_EXEC } from "./appImageRelaunch.ts";
-
 import * as ForkUpdater from "./ForkUpdater.ts";
 
 type AutoUpdater = typeof autoUpdater;

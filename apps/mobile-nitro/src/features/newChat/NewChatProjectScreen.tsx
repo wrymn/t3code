@@ -17,6 +17,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  checkoutBusyness,
+  makeCheckoutHoldersAtom,
+  type CheckoutHolder,
+} from "@t3tools/client-runtime/state/checkout-holders";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { foldLatinDiacritics } from "@t3tools/shared/path";
 import { msg, part, plural } from "gt-i18n";
@@ -32,7 +37,7 @@ import { preferencesAtom } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
-import { environmentThreadShells } from "../../state/threads.ts";
+import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -45,6 +50,11 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { useNewChatContext } from "./newChatContext.ts";
 
+const checkoutHoldersAtom = makeCheckoutHoldersAtom(
+  environmentThreadShells.threadShellsAtom,
+  environmentProjects.projectsAtom,
+);
+
 /**
  * apps/mobile's getProjectScopeSelectionTarget: the group's open copy on a connected environment,
  * the draft's environment first, a repository root ahead of a sub-folder.
@@ -53,13 +63,16 @@ function selectionTarget(
   scope: HomeProjectScope,
   preferredEnvironmentId: EnvironmentId | null,
   connected: ReadonlySet<EnvironmentId>,
+  holders: ReadonlyMap<string, CheckoutHolder>,
 ): EnvironmentProject {
   const rank = (project: EnvironmentProject) =>
     project.environmentId === preferredEnvironmentId ? 0 : project === scope.representative ? 1 : 2;
+  // Free checkouts first, then ones an idle thread holds, then ones a working thread holds.
   const open = scope.projects
     .filter(isPickableProjectMember)
     .toSorted(
       (left, right) =>
+        checkoutBusyness(holders, left) - checkoutBusyness(holders, right) ||
         rank(left) - rank(right) ||
         Number(isRepositoryRootProject(right)) - Number(isRepositoryRootProject(left)),
     );
@@ -187,6 +200,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
   const connected = new Set(
     targets.flatMap((target) => (target.connected ? [target.environmentId] : [])),
   );
+  const checkoutHolders = useAtomValue(checkoutHoldersAtom);
 
   const addProject = () => {
     dismissKeyboard();
@@ -310,7 +324,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
         ) : (
           <GroupedSection key="projects">
             {visible.map((scope) => {
-              const project = selectionTarget(scope, environmentId, connected);
+              const project = selectionTarget(scope, environmentId, connected, checkoutHolders);
               return (
                 <PickerRow
                   key={scope.key}

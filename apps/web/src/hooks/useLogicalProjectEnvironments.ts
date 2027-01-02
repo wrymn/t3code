@@ -4,12 +4,18 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
-import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import {
-  selectGroupProjectPerEnvironment,
+  checkoutHolderOf,
+  isCheckoutSlot,
+  orderCheckouts,
+  selectMachineCheckout,
+} from "@t3tools/client-runtime/state/checkout-holders";
+import type { CheckoutOption, EnvironmentOption } from "../components/BranchToolbar.logic";
+import {
+  deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects } from "../state/entities";
+import { useCheckoutHolders, useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
 
@@ -23,21 +29,31 @@ export function useLogicalProjectEnvironments(
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const holders = useCheckoutHolders();
+  const checkoutOrder = useClientSettings((settings) => settings.checkoutOrder);
 
   if (!activeProject) return [];
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
   );
   const envs: EnvironmentOption[] = [];
-  const pushEnvironment = (environmentId: EnvironmentId, projectId: ProjectId | null) => {
+  let slots = false;
+  const pushEnvironment = (
+    environmentId: EnvironmentId,
+    projectId: ProjectId | null,
+    checkouts?: readonly CheckoutOption[],
+    orderable = false,
+  ) => {
     const environment = environmentById.get(environmentId) ?? null;
     envs.push({
       environmentId,
       projectId,
       label: environment?.label ?? environmentId,
       isPrimary: environmentId === primaryEnvironmentId,
-      pinned: environment?.pinned === true,
+      pinned: !orderable && environment?.pinned === true,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
+      ...(checkouts ? { checkouts } : {}),
+      ...(orderable ? { orderable } : {}),
     });
   };
   if (scratchDraft) {
@@ -58,15 +74,43 @@ export function useLogicalProjectEnvironments(
       pushEnvironment(environment.environmentId, scratchProject?.id ?? null);
     }
   } else {
-    for (const project of selectGroupProjectPerEnvironment(
-      activeProject,
-      allProjects,
-      projectGroupingSettings,
-      { sameFolder: unsentChat },
-    )) {
-      pushEnvironment(project.environmentId, project.id);
+    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
+    const projectsByEnvironment = new Map<EnvironmentId, EnvironmentProject[]>();
+    const group = allProjects.filter((p) => {
+      const isActive = p.environmentId === activeProject.environmentId && p.id === activeProject.id;
+      if (p.archivedAt != null && !isActive) return false;
+      return deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) === logicalKey;
+    });
+    slots = group.some((p) => isCheckoutSlot(allProjects, p));
+    const ordered = orderCheckouts(group, {
+      slots,
+      order: checkoutOrder,
+      primaryEnvironmentId,
+      environmentLabel: (environmentId) => environmentById.get(environmentId)?.label ?? "",
+    });
+    for (const p of ordered) {
+      const projects = projectsByEnvironment.get(p.environmentId) ?? [];
+      projects.push(p);
+      projectsByEnvironment.set(p.environmentId, projects);
+    }
+    for (const [environmentId, projects] of projectsByEnvironment) {
+      const preferred = selectMachineCheckout(activeProject, projects, holders, {
+        sameFolder: unsentChat,
+      });
+      pushEnvironment(
+        environmentId,
+        preferred?.id ?? null,
+        projects.map((p) => ({
+          projectId: p.id,
+          label: p.title,
+          holder: checkoutHolderOf(holders, p),
+        })),
+        slots,
+      );
     }
   }
+  // Already in the user's order.
+  if (slots) return envs;
   envs.sort((a, b) => {
     const aPinned = a.pinned === true;
     const bPinned = b.pinned === true;
