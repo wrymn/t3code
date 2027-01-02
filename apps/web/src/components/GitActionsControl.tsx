@@ -123,6 +123,7 @@ import { sourceControlEnvironment } from "~/state/sourceControl";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { vcsActionManager, vcsEnvironment, vcsStatusRevalidation } from "~/state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import { randomUUID } from "~/lib/utils";
 import { joinDiffFilePath } from "~/diffFileActions";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
@@ -1376,6 +1377,19 @@ function CheckoutGitActionsControl({
       }
 
       const error = squashAtomCommandFailure(result);
+      // The hook failure dialog reports this one with its output.
+      if (isVcsActionHookRejectedError(error)) {
+        if (featureBranch && sourceControlScope.environmentId && sourceControlScope.cwd) {
+          const status = await refreshVcsStatus({
+            environmentId: sourceControlScope.environmentId,
+            input: { cwd: sourceControlScope.cwd, localOnly: true },
+          });
+          if (status._tag === "Success" && "refName" in status.value && status.value.refName) {
+            branchFollower?.follow(status.value.refName);
+          }
+        }
+        return false;
+      }
       const errorToastTiming = resolveGitActionResultToastTiming("error");
       toastManager.add(
         stackedThreadToast({

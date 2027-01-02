@@ -1,9 +1,12 @@
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { mSource } from "gt-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { environmentQueryDataAtom } from "./query";
+import type { MessageResolver } from "../i18n/messages";
+import { environmentQueryDataAtom, formatEnvironmentQueryError } from "./query";
 
 interface Metadata {
   readonly kind: "file" | "directory";
@@ -36,5 +39,15 @@ describe("environmentQueryDataAtom", () => {
 
     unsubscribe();
     registry.dispose();
+  });
+});
+
+describe("formatEnvironmentQueryError", () => {
+  it.each([
+    [Cause.die("Unknown request tag: vcs.getStagingStatus"), /too old for this feature/],
+    [Cause.fail(new Error("git failed")), /^git failed$/],
+    [Cause.die({}), /^The environment request failed\.$/],
+  ])("formats %#", (cause, expected) => {
+    expect(formatEnvironmentQueryError(cause, mSource as MessageResolver)).toMatch(expected);
   });
 });

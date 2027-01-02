@@ -524,6 +524,7 @@ function toLocalStatusPart(status: VcsStatusResult): VcsStatusLocalResult {
     hasWorkingTreeChanges: status.hasWorkingTreeChanges,
     workingTree: status.workingTree,
     ...(status.branchChanges ? { branchChanges: status.branchChanges } : {}),
+    ...(status.indexRevision === undefined ? {} : { indexRevision: status.indexRevision }),
   };
 }
 

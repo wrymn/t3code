@@ -45,6 +45,9 @@ const PreviewPanel = lazyPanel(async () => ({
   default: (await import("../preview/PreviewPanel")).PreviewPanel,
 }));
 const DiffPanel = lazyPanel(() => import("../DiffPanel"));
+const StagingPanel = lazyPanel(async () => ({
+  default: (await import("../staging/StagingPanel")).StagingPanel,
+}));
 const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,
 }));
@@ -71,6 +74,7 @@ interface RightPanelFileProps {
   readonly projectId?: ProjectId | undefined;
   readonly projectName: string | null;
   readonly workspaceRoot: string | undefined;
+  readonly repositoryRoot: string | undefined;
   readonly availableEditors: ReadonlyArray<EditorId>;
   readonly pendingSurfaceIds: ReadonlySet<string>;
   readonly onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
@@ -86,6 +90,7 @@ interface RightPanelSurfaceContentProps {
   /** Null for a new thread that has no server thread yet. */
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId;
+  readonly gitCwd: string | null;
   readonly visible: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
@@ -405,6 +410,20 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       return (
         <Suspense fallback={null}>
           <ThreadPullRequestsPanel threadRef={threadRef} />
+        </Suspense>
+      );
+    case "staging":
+      return (
+        <Suspense fallback={null}>
+          <StagingPanel
+            // Unconfirmed moves and selection belong to one repository.
+            key={`${props.environmentId}:${props.gitCwd}`}
+            environmentId={props.environmentId}
+            cwd={props.gitCwd}
+            repositoryRoot={props.files.repositoryRoot}
+            visible={visible}
+            composerDraftTarget={props.composerDraftTarget}
+          />
         </Suspense>
       );
     case "subagents":

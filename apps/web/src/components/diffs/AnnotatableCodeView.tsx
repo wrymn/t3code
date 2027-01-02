@@ -171,6 +171,8 @@ interface AnnotatableCodeViewProps {
   }>;
   pendingFiles: ReadonlyArray<FileDiffMetadata>;
   sectionId: string;
+  /** Also restores comments from these sections when their selected diff text still matches. */
+  relatedSectionIds?: ReadonlyArray<string>;
   sectionTitle: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
   options: StyledDiffCodeViewOptions<DiffCommentAnnotationGroup>;
@@ -203,6 +205,7 @@ export function AnnotatableCodeView({
   files,
   pendingFiles,
   sectionId,
+  relatedSectionIds,
   sectionTitle,
   composerDraftTarget,
   options,
@@ -308,7 +311,7 @@ export function AnnotatableCodeView({
   if (commentsByFilePath !== null) {
     for (const comment of reviewComments) {
       if (
-        comment.sectionId !== sectionId ||
+        (comment.sectionId !== sectionId && !relatedSectionIds?.includes(comment.sectionId)) ||
         (comment.fenceLanguage ?? "diff") !== "diff" ||
         comment.text.trim().length === 0
       ) {
@@ -333,6 +336,12 @@ export function AnnotatableCodeView({
           for (const comment of fileComments) {
             const range = restoreDiffReviewCommentRange(fileDiff, comment);
             if (!range) continue;
+            if (
+              comment.sectionId !== sectionId &&
+              buildDiffReviewComment({ ...comment, fileDiff, range })?.diff !== comment.diff
+            ) {
+              continue;
+            }
             pushAnnotationEntry(annotations, range, {
               id: comment.id,
               kind: "comment",

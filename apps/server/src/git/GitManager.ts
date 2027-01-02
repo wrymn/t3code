@@ -784,6 +784,7 @@ interface CommitAndBranchSuggestion {
   body: string;
   branch?: string | undefined;
   commitMessage: string;
+  indexTree?: string | undefined;
 }
 
 function isCommitAction(
@@ -1668,6 +1669,7 @@ export const make = Effect.gen(function* () {
       ...(details.headSha ? { headSha: details.headSha } : {}),
       hasWorkingTreeChanges: details.hasWorkingTreeChanges,
       workingTree: details.workingTree,
+      ...(details.indexRevision ? { indexRevision: details.indexRevision } : {}),
       ...(details.branchChanges ? { branchChanges: details.branchChanges } : {}),
     } satisfies VcsStatusLocalResult;
   });
@@ -2981,7 +2983,7 @@ export const make = Effect.gen(function* () {
       branch: string | null;
       commitMessage?: string;
       includeBranch?: boolean;
-      filePaths?: readonly string[];
+      filePaths?: GitVcsDriver.GitCommitSelection;
       settings: SourceControlTextGenerationSettings;
     }) {
       const customCommit = parseCustomCommitMessage(input.commitMessage ?? "");
@@ -3000,6 +3002,7 @@ export const make = Effect.gen(function* () {
             ? { branch: featureBranchNameFromSubject(customCommit.subject) }
             : {}),
           commitMessage: formatCommitMessage(customCommit.subject, customCommit.body),
+          indexTree: context.indexTree,
         };
       }
 
@@ -3027,6 +3030,7 @@ export const make = Effect.gen(function* () {
         body: generated.body,
         ...(generated.branch !== undefined ? { branch: generated.branch } : {}),
         commitMessage: formatCommitMessage(generated.subject, generated.body),
+        indexTree: context.indexTree,
       };
     },
   );
@@ -3038,10 +3042,11 @@ export const make = Effect.gen(function* () {
     branch: string | null,
     commitMessage?: string,
     preResolvedSuggestion?: CommitAndBranchSuggestion,
-    filePaths?: readonly string[],
+    filePaths?: GitVcsDriver.GitCommitSelection,
     progressReporter?: GitActionProgressReporter,
     actionId?: string,
     expectedBranch?: string,
+    noVerify?: boolean,
   ) {
     const emit = (event: GitActionProgressPayload) =>
       progressReporter && actionId
@@ -3085,6 +3090,7 @@ export const make = Effect.gen(function* () {
       kind: "phase_started",
       phase: "commit",
       label: "Committing...",
+      commitMessage: suggestion.commitMessage,
       ...(preResolvedSuggestion && branch ? { createdBranch: branch } : {}),
     });
 
@@ -3135,11 +3141,18 @@ export const make = Effect.gen(function* () {
     const committed = yield* gitCore
       .commit(cwd, suggestion.subject, suggestion.body, {
         timeoutMs: COMMIT_TIMEOUT_MS,
+        ...(noVerify ? { noVerify: true } : {}),
         ...(expectedBranch !== undefined ? { expectedBranch } : {}),
-        stage: {
-          ...(filePaths ? { filePaths } : {}),
-          ...(!preResolvedSuggestion && customCommit ? { unverified: true } : {}),
-        },
+        ...(filePaths === "staged"
+          ? suggestion.indexTree === undefined
+            ? {}
+            : { expectedIndexTree: suggestion.indexTree }
+          : {
+              stage: {
+                ...(filePaths ? { filePaths } : {}),
+                ...(!preResolvedSuggestion && customCommit ? { unverified: true } : {}),
+              },
+            }),
         ...(commitProgress ? { progress: commitProgress } : {}),
       })
       .pipe(Effect.catchTags({ GitNothingToCommitError: () => Effect.succeed(null) }));
@@ -4980,7 +4993,7 @@ export const make = Effect.gen(function* () {
     recordCheckout: (branch: string) => Effect.Effect<void>,
     beforeCheckout: Effect.Effect<void, GitManagerServiceError>,
     commitMessage?: string,
-    filePaths?: readonly string[],
+    filePaths?: GitVcsDriver.GitCommitSelection,
   ) {
     // A detached checkout is identified by its commit; an unborn one has neither.
     const readStartPoint = Effect.fn("GitManager.readStartPoint")(function* (
@@ -5093,6 +5106,16 @@ export const make = Effect.gen(function* () {
             detail: "Feature-branch checkout is only supported for commit actions.",
           });
         }
+        if (input.stagedOnly && input.filePaths) {
+          return yield* new GitManagerError({
+            operation: "runStackedAction",
+            cwd: input.cwd,
+            detail: "Commit either the staged changes or selected files, not both.",
+          });
+        }
+        const commitSelection: GitVcsDriver.GitCommitSelection | undefined = input.stagedOnly
+          ? "staged"
+          : input.filePaths;
         const phases: GitActionProgressPhase[] = [
           ...(input.featureBranch ? (["branch"] as const) : []),
           ...(wantsCommit ? (["commit"] as const) : []),
@@ -5176,7 +5199,7 @@ export const make = Effect.gen(function* () {
             (branch) => Ref.set(createdBranch, branch),
             options?.beforeCheckout ?? Effect.void,
             input.commitMessage,
-            input.filePaths,
+            commitSelection,
           );
           branchStep = result.branchStep;
           commitMessageForStep = result.resolvedCommitMessage;
@@ -5208,10 +5231,11 @@ export const make = Effect.gen(function* () {
                   currentBranch,
                   commitMessageForStep,
                   preResolvedCommitSuggestion,
-                  input.filePaths,
+                  commitSelection,
                   options?.progressReporter,
                   progress.actionId,
                   stepBranch,
+                  input.noVerify,
                 ),
               ),
             )

@@ -3,6 +3,8 @@ import {
   createVcsEnvironmentAtoms,
   createVcsStatusRevalidationAtomFamily,
 } from "@t3tools/client-runtime/state/vcs";
+import { withVcsHookFailures } from "@t3tools/client-runtime/state/vcs-hook-failure";
+import { withVcsStaging } from "@t3tools/client-runtime/state/vcs-staging";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -23,11 +25,11 @@ const statusWithEquality = Atom.family((status: ReturnType<typeof vcs.status>) =
   ),
 );
 
-export const vcsEnvironment = {
+export const vcsEnvironment = withVcsStaging(connectionAtomRuntime, {
   ...vcs,
   status: (target: Parameters<typeof vcs.status>[0]) => statusWithEquality(vcs.status(target)),
-};
-export const vcsActionManager = createVcsActionManager(connectionAtomRuntime);
+});
+export const vcsActionManager = withVcsHookFailures(createVcsActionManager(connectionAtomRuntime));
 
 /** Only what a chat view reads, so changing file counts don't re-render it on every edit. */
 export const chatGitStatusAtom = Atom.family((status: ReturnType<typeof vcsEnvironment.status>) =>

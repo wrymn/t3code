@@ -167,6 +167,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onDiffPanelOpen?.();
   };
   const addDiffSurfaceStable = useStableCallback(addDiffSurface);
+  const addStagingSurface = () => {
+    if (!activeThreadRef || !isServerThread || !diffAvailable) return;
+    useRightPanelStore.getState().open(activeThreadRef, "staging");
+  };
+  const addStagingSurfaceStable = useStableCallback(addStagingSurface);
   const openChangesFromThreadPanel = (
     repositoryPath: string | null,
     scope: "branch" | "unstaged",
@@ -372,6 +377,13 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     },
     "threadPanel.toggle": () => toggleThreadPanel(),
     "diff.toggle": () => onToggleDiff(),
+    "staging.toggle": () => {
+      if (!activeThreadRef || !isServerThread || !diffAvailable) return;
+      const { byThreadKey, open, close } = useRightPanelStore.getState();
+      const { isOpen, activeSurfaceId } = selectThreadRightPanelState(byThreadKey, activeThreadRef);
+      if (isOpen && activeSurfaceId === "staging") return close(activeThreadRef);
+      open(activeThreadRef, "staging");
+    },
   } satisfies ChatShortcutCommands;
 
   return {
@@ -379,6 +391,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
+    addStagingSurfaceStable,
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,

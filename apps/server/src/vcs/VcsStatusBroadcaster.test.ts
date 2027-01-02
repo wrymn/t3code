@@ -126,6 +126,10 @@ function makeTestWorkflowService(
     createRef: () => unimplemented("createRef"),
     switchRef: () => unimplemented("switchRef"),
     renameBranch: () => unimplemented("renameBranch"),
+    getStagingStatus: () => unimplemented("getStagingStatus"),
+    stagePaths: () => unimplemented("stagePaths"),
+    unstagePaths: () => unimplemented("unstagePaths"),
+    discardPaths: () => unimplemented("discardPaths"),
     ...overrides,
   });
 }

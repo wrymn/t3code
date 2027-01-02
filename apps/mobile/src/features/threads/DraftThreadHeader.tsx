@@ -5,6 +5,7 @@ import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime
 import { vcsActionLabelText } from "@t3tools/client-runtime/state/vcs";
 import { useGT, useMessages } from "gt-react-native";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Cause from "effect/Cause";
 import { AuthFilesystemReadScope, AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
 import type {
   EnvironmentProject,
@@ -14,6 +15,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
 import { ThreadHeader } from "./ThreadHeader";
 
@@ -90,7 +92,9 @@ export function DraftThreadHeader(props: {
             actionId: uuidv4(),
           });
           if (AsyncResult.isFailure(result)) {
-            Dialog.alert(gt`Git action failed`, atomCommandFailureMessage(result, messages));
+            // The hook failure sheet reports this one with its output.
+            if (!isVcsActionHookRejectedError(Cause.squash(result.cause)))
+              Dialog.alert(gt`Git action failed`, atomCommandFailureMessage(result, messages));
             return null;
           }
           return result.value;

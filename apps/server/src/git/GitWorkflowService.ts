@@ -33,6 +33,7 @@ import type { VcsError } from "@t3tools/contracts/vcs";
 import * as GitManager from "./GitManager.ts";
 import { gitBool } from "../vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { guardGitStaging, type GitStagingOperations } from "../vcs/GitStaging.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 
@@ -190,7 +191,7 @@ export class GitWorkflowService extends Context.Service<
       readonly oldBranch: string;
       readonly newBranch: string;
     }) => Effect.Effect<{ readonly branch: string }, GitManagerServiceError>;
-  }
+  } & GitStagingOperations
 >()("t3/git/GitWorkflowService") {}
 
 function blockingBranch(
@@ -657,6 +658,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
           Effect.andThen(git.fetchWorktreeBaseCommit(input)),
         );
       },
+    ),
+    ...guardGitStaging(git, (operation, cwd) =>
+      ensureGitCommand(`GitWorkflowService.${operation}`, cwd),
     ),
     resolveDefaultBranchName: Effect.fn("GitWorkflowService.resolveDefaultBranchName")(
       function (cwd, remoteName) {

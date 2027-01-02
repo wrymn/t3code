@@ -2242,7 +2242,12 @@ const make = Effect.gen(function* () {
         compare: (left, right) => right.updatedAt.localeCompare(left.updatedAt),
       },
     );
-    const entries = merged.rows;
+    // A renamed repository can be listed under both names; its PRs share one URL.
+    const uniqueEntries = new Map<string, PullRequestListEntry>();
+    for (const entry of merged.rows) {
+      if (!uniqueEntries.has(entry.url)) uniqueEntries.set(entry.url, entry);
+    }
+    const entries = [...uniqueEntries.values()];
     Object.assign(nextCursors, merged.nextCursors);
     // Hover cards on listed rows read from here. A pinned account or a mid-read refresh is another
     // scope; half the cache stays free for previews read directly.

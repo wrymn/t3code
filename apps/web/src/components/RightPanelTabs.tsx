@@ -41,6 +41,7 @@ import {
   ChevronRight,
   FileDiff,
   Files,
+  GitCommitVertical,
   Globe2,
   MessagesSquare,
   Plus,
@@ -169,6 +170,7 @@ export interface RightPanelTabsProps {
   onAddBrowserInProfile: (profileId: string) => void;
   onAddTerminal: () => void;
   onAddDiff: () => void;
+  onAddStaging: () => void;
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
@@ -367,6 +369,7 @@ function RightPanelEmptyState(props: {
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   onAddTerminal: () => void;
   onAddDiff: () => void;
+  onAddStaging: () => void;
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
@@ -423,6 +426,14 @@ function RightPanelEmptyState(props: {
       available: props.diffAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
       onClick: props.onAddDiff,
+    },
+    {
+      label: msg("Staging"),
+      icon: GitCommitVertical,
+      shortcut: "G",
+      available: props.diffAvailable,
+      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
+      onClick: props.onAddStaging,
     },
     {
       label: msg("Pull request"),
@@ -685,6 +696,8 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "staging":
+      return resolve(msg("Staging"));
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -806,6 +819,8 @@ function SurfaceIcon({
       );
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
+    case "staging":
+      return <GitCommitVertical className="size-3 shrink-0" />;
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "linked-thread":
@@ -1419,6 +1434,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onClick: props.onAddDiff,
     },
     {
+      label: msg("Staging"),
+      icon: GitCommitVertical,
+      shortcut: "G",
+      available: props.diffAvailable,
+      disabledReason: messages(SURFACE_DISABLED_REASONS.diff),
+      onClick: props.onAddStaging,
+    },
+    {
       label: msg("Pull request"),
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
@@ -2019,6 +2042,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             browserProfiles={browserProfiles}
             onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
+            onAddStaging={props.onAddStaging}
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}

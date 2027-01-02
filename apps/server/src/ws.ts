@@ -308,6 +308,7 @@ import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
+import { makeStagingRpcHandlers } from "./vcs/stagingRpc.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
@@ -3678,7 +3679,6 @@ const layerWsRpc = (
           return { disabled: true } as const;
         });
         const refreshStatusForCwd = (cwd: string) => refreshGitStatus(vcsStatusBroadcaster, cwd);
-
         const getOrchestrationV2ArchivedShellSnapshot = Effect.fn(
           "ws.orchestrationV2.getArchivedShellSnapshot",
         )(
@@ -5077,6 +5077,7 @@ const layerWsRpc = (
               .initRepository(input)
               .pipe(Effect.tap(() => refreshStatusForCwd(input.cwd))),
           [WS_METHODS.reviewGetBranchCommits]: (input) => review.getBranchCommits(input),
+          ...makeStagingRpcHandlers(gitWorkflow, vcsStatusBroadcaster),
           [WS_METHODS.reviewGetDiffFileContents]: (input) => review.getDiffFileContents(input),
           [WS_METHODS.previewOpen]: (input) => previewManager.open(input),
           [WS_METHODS.previewResize]: (input) => previewManager.resize(input),

@@ -277,6 +277,8 @@
     "./state/triage-target": "./src/state/triageTarget.ts",
     "./state/turn-item-presentation": "./src/state/turnItemPresentation.ts",
     "./state/vcs": "./src/state/vcs.ts",
+    "./state/vcs-staging": "./src/state/vcsStaging.ts",
+    "./state/vcs-hook-failure": "./src/state/vcsHookFailure.ts",
     "./work-log/user-input": "./src/work-log/userInput.ts",
     "./work-log/attempt-nodes": "./src/work-log/attemptNodes.ts",
     "./work-log/item-detail": "./src/work-log/itemDetail.ts",

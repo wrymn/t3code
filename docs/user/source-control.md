@@ -1,5 +1,19 @@
 # Git, diffs and pull requests
 
+## Open a pull request from another app
+
+A task tracker or other app can open a GitHub pull request in the T3 Code desktop review panel:
+
+```text
+t3code://review?pr=owner/repo/123
+```
+
+The `pr` parameter also accepts a full GitHub pull request URL. Encode it with
+`encodeURIComponent` when building the link. T3 Code must have a project for that repository
+on a connected machine, with GitHub access configured there. Opening the link does not check
+out code, create a thread, or start an agent. This link requires a desktop version that supports
+the `review` action.
+
 ## Connect an account
 
 Install Git and sign in on the machine running your agents. Enable the host in **Settings → Source control & issues** and choose **Rescan**. Git clone, fetch and push need their own SSH or HTTPS credentials.

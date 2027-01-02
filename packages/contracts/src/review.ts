@@ -115,7 +115,8 @@ export type ReviewDiffPreviewSource = typeof ReviewDiffPreviewSource.Type;
 
 export const ReviewDiffFileContentsInput = Schema.Struct({
   cwd: NonBlankString,
-  sourceKind: ReviewDiffPreviewSourceKind,
+  // "staged" compares HEAD with the index and "unstaged" the index with the working tree.
+  sourceKind: Schema.Union([ReviewDiffPreviewSourceKind, Schema.Literals(["staged", "unstaged"])]),
   changeType: ReviewDiffChangeType,
   baseRef: Schema.NullOr(GitRefName),
   headRef: Schema.NullOr(GitRefName),

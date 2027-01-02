@@ -123,9 +123,13 @@ describe("Spec: Command Permissions and Scope Enforcement", () => {
         Commands.expectDenied(target, WS_METHODS.vcsInit, {
           requiredPermission: AuthSourceControlWriteScope,
         }),
+        Commands.expectDenied(target, WS_METHODS.vcsDiscardPaths, {
+          requiredPermission: AuthSourceControlWriteScope,
+        }),
 
         Commands.grant(target, [AuthSourceControlWriteScope]),
         Commands.expectAllowed(target, WS_METHODS.vcsInit),
+        Commands.expectAllowed(target, WS_METHODS.vcsDiscardPaths),
         Commands.expectDenied(target, WS_METHODS.gitPreparePullRequestThread, {
           input: prepareInput,
           requiredScope: AuthOrchestrationOperateScope,

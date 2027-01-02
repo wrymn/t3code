@@ -135,6 +135,46 @@ export const VcsPullInput = Schema.Struct({
 });
 export type VcsPullInput = typeof VcsPullInput.Type;
 
+export const VcsStagingChange = Schema.Literals([
+  "added",
+  "modified",
+  "deleted",
+  "renamed",
+  "copied",
+  "type-changed",
+  "untracked",
+  "conflicted",
+]);
+export type VcsStagingChange = typeof VcsStagingChange.Type;
+
+export const VcsStagingFile = Schema.Struct({
+  /** Relative to the repository root. */
+  path: GitFilePath,
+  previousPath: Schema.NullOr(GitFilePath),
+  change: VcsStagingChange,
+});
+export type VcsStagingFile = typeof VcsStagingFile.Type;
+
+export const VcsStagingStatusInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+});
+export type VcsStagingStatusInput = typeof VcsStagingStatusInput.Type;
+
+export const VcsStagingStatusResult = Schema.Struct({
+  staged: Schema.Array(VcsStagingFile),
+  unstaged: Schema.Array(VcsStagingFile),
+  /** Lists stop at a file cap; acting on "all" files must not be offered when set. */
+  truncated: Schema.Boolean,
+});
+export type VcsStagingStatusResult = typeof VcsStagingStatusResult.Type;
+
+export const VcsStagingPathsInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  /** Relative to the repository root. */
+  paths: Schema.Array(GitFilePath).check(Schema.isMinLength(1)),
+});
+export type VcsStagingPathsInput = typeof VcsStagingPathsInput.Type;
+
 export const GitRunStackedActionInput = Schema.Struct({
   actionId: TrimmedNonEmptyStringSchema,
   cwd: NonBlankString,
@@ -144,6 +184,10 @@ export const GitRunStackedActionInput = Schema.Struct({
   /** The branch the user confirmed; the action fails if the checkout has moved off it. */
   expectedBranch: Schema.optional(GitRefName),
   filePaths: Schema.optional(Schema.Array(GitFilePath).check(Schema.isMinLength(1))),
+  /** Commits the index as staged instead of staging changes first. */
+  stagedOnly: Schema.optional(Schema.Boolean),
+  /** Skips pre-commit and commit-msg verification for this commit attempt only. */
+  noVerify: Schema.optional(Schema.Boolean),
   threadId: Schema.optional(ThreadId),
   projectId: Schema.optional(ProjectId),
 });
@@ -256,6 +300,8 @@ const VcsStatusLocalShape = {
     insertions: NonNegativeInt,
     deletions: NonNegativeInt,
   }),
+  // Staging changes the index without changing the working-tree totals above.
+  indexRevision: Schema.optional(Schema.String),
   branchChanges: Schema.optional(
     Schema.Struct({
       baseRef: Schema.NullOr(GitRefName),
@@ -515,6 +561,8 @@ const GitActionPhaseStartedEvent = Schema.Struct({
   kind: Schema.Literal("phase_started"),
   phase: GitActionProgressPhase,
   label: TrimmedNonEmptyStringSchema,
+  /** Resolved message when committing, allowing a failed attempt to be retried unchanged. */
+  commitMessage: Schema.optional(Schema.String),
   createdBranch: Schema.optional(GitRefName),
 });
 const GitActionHookStartedEvent = Schema.Struct({

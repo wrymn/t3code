@@ -70,6 +70,7 @@ import { indexRefreshCopyPath, removeIndexRefreshCopy } from "./gitIndexRefreshC
 import { EXCLUDE_NUL_FILES, isNulFile, isNulFileFailure } from "./gitNulFiles.ts";
 import { branchNameFromHeadRef } from "./gitRefs.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
+import { makeGitStaging, stagingRevision, withStagedReviewContents } from "./GitStaging.ts";
 import { removeEmptyDirectory, type RemoveEmptyDirectoryError } from "./removeEmptyDirectory.ts";
 import { decodeUtf16, utf16ReviewDiff } from "./utf16ReviewDiff.ts";
 import { VcsAutomaticFetchInterval } from "./VcsAutomaticFetchInterval.ts";
@@ -6055,6 +6056,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         insertions,
         deletions,
       },
+      indexRevision: stagingRevision(statusRecords),
       ...(branchChanges ? { branchChanges } : {}),
       hasUpstream: upstreamRef !== null,
       aheadCount,
@@ -6534,6 +6536,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }
   });
 
+  const staging = makeGitStaging({ executeGit, readWorktreeRoot, parsePorcelainPath });
+
   // Git commits the full index, including staged submodule updates and paths outside cwd.
   const commitDiff = [
     "-c",
@@ -6635,7 +6639,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               { env },
             );
           }
-          yield* stageCommitChanges(cwd, filePaths, env);
+          const indexTree =
+            filePaths === "staged" ? yield* staging.writeIndexTree(cwd, env) : undefined;
+          if (filePaths !== "staged") yield* stageCommitChanges(cwd, filePaths, env);
 
           const stagedSummary = yield* runGitStdoutWithOptions(
             "GitVcsDriver.prepareCommitContext.stagedSummary",
@@ -6655,8 +6661,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             }
           }
 
+          const tree = indexTree === undefined ? {} : { indexTree };
           // A user-supplied message needs change detection, but no patch for generation.
-          if (options?.includePatch === false) return { stagedSummary, stagedPatch: "" };
+          if (options?.includePatch === false) return { stagedSummary, stagedPatch: "", ...tree };
 
           const stagedPatch = yield* readContextPatch(
             "GitVcsDriver.prepareCommitContext.stagedPatch",
@@ -6669,6 +6676,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           return {
             stagedSummary,
             stagedPatch,
+            ...tree,
           };
         }),
       ).pipe(
@@ -6946,6 +6954,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               ? yield* stageCommitChanges(cwd, options.stage.filePaths)
               : undefined;
           if (snapshot) yield* snapshot.recordStaged;
+          yield* staging.requireIndexTree(cwd, options?.expectedIndexTree);
           const checkStagedChanges = selection
             ? runGit(
                 "GitVcsDriver.commit.stagedChanges",
@@ -7017,6 +7026,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             "-m",
             subject,
           ];
+          if (options?.noVerify) {
+            args.push("--no-verify");
+          }
           const trimmedBody = body.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
           if (trimmedBody.length > 0) {
             args.push("-m", trimmedBody);
@@ -13417,7 +13429,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         Effect.provideService(ReviewDiffGitWork, true),
       );
     }),
-    getReviewDiffFileContents,
+    getReviewDiffFileContents: withStagedReviewContents(getReviewDiffFileContents, {
+      readWorktreeRoot,
+      readReviewFileAtRevision,
+      readWorkingTreeReviewFile,
+    }),
+    ...staging.operations,
     readConfigValue,
     readBranchBase,
     resolveBranchName,

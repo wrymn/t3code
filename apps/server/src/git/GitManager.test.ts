@@ -613,6 +613,8 @@ function runStackedAction(
     featureBranch?: boolean;
     expectedBranch?: string;
     filePaths?: readonly string[];
+    stagedOnly?: boolean;
+    noVerify?: boolean;
   },
   options?: Parameters<GitManager.GitManager["Service"]["runStackedAction"]>[1],
 ) {
@@ -2669,6 +2671,111 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       );
       expect(statusStdout).toContain("b.txt");
       expect(statusStdout).not.toContain("a.txt");
+    }),
+  );
+
+  it.effect("commits only the staged index when stagedOnly is set", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      NodeFS.writeFileSync(NodePath.join(repoDir, "a.txt"), "file a\n");
+      NodeFS.writeFileSync(NodePath.join(repoDir, "b.txt"), "file b\n");
+      yield* runGit(repoDir, ["add", "a.txt"]);
+      let stagedSummary = "";
+
+      const { manager } = yield* makeManager({
+        textGeneration: {
+          generateCommitMessage: (input) =>
+            Effect.sync(() => {
+              stagedSummary = input.stagedSummary;
+              return { subject: "Add a", body: "" };
+            }),
+        },
+      });
+      const mixed = yield* runStackedAction(manager, {
+        cwd: repoDir,
+        action: "commit",
+        stagedOnly: true,
+        filePaths: ["b.txt"],
+      }).pipe(Effect.result);
+      expect(Result.isFailure(mixed)).toBe(true);
+
+      const hookPath = NodePath.join(repoDir, ".git/hooks/pre-commit");
+      NodeFS.mkdirSync(NodePath.dirname(hookPath), { recursive: true });
+      NodeFS.writeFileSync(
+        hookPath,
+        "#!/bin/sh\nprintf 'Naming validation failed\\n' >&2\nexit 1\n",
+      );
+      NodeFS.chmodSync(hookPath, 0o755);
+      const events: GitActionProgressEvent[] = [];
+      const rejected = yield* runStackedAction(
+        manager,
+        { cwd: repoDir, action: "commit", stagedOnly: true },
+        {
+          actionId: "hook-rejection",
+          progressReporter: {
+            publish: (event) => Effect.sync(() => void events.push(event)),
+          },
+        },
+      ).pipe(Effect.result);
+      expect(Result.isFailure(rejected)).toBe(true);
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: "phase_started",
+            phase: "commit",
+            commitMessage: "Add a",
+          }),
+          expect.objectContaining({ kind: "hook_output", text: "Naming validation failed" }),
+          expect.objectContaining({ kind: "hook_finished", hookName: "pre-commit", exitCode: 1 }),
+          expect.objectContaining({ kind: "action_failed", phase: "commit" }),
+        ]),
+      );
+      const result = yield* runStackedAction(manager, {
+        cwd: repoDir,
+        action: "commit",
+        stagedOnly: true,
+        commitMessage: "Add a",
+        noVerify: true,
+      });
+
+      expect(result.commit.status).toBe("created");
+      expect(stagedSummary).toContain("a.txt");
+      expect(stagedSummary).not.toContain("b.txt");
+      const committed = yield* runGit(repoDir, ["show", "--pretty=", "--name-only", "HEAD"]);
+      expect(committed.stdout.trim()).toBe("a.txt");
+      expect((yield* runGit(repoDir, ["status", "--porcelain"])).stdout).toContain("?? b.txt");
+    }),
+  );
+
+  it.effect("refuses a stagedOnly commit when staging changed during generation", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      NodeFS.writeFileSync(NodePath.join(repoDir, "a.txt"), "file a\n");
+      NodeFS.writeFileSync(NodePath.join(repoDir, "b.txt"), "file b\n");
+      yield* runGit(repoDir, ["add", "a.txt"]);
+      const headBefore = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout;
+      const gitDriver = yield* GitVcsDriver.GitVcsDriver;
+
+      const { manager } = yield* makeManager({
+        textGeneration: {
+          generateCommitMessage: () =>
+            runGit(repoDir, ["add", "b.txt"]).pipe(
+              Effect.provideService(GitVcsDriver.GitVcsDriver, gitDriver),
+              Effect.orDie,
+              Effect.as({ subject: "Add a", body: "" }),
+            ),
+        },
+      });
+      const result = yield* runStackedAction(manager, {
+        cwd: repoDir,
+        action: "commit",
+        stagedOnly: true,
+      }).pipe(Effect.result);
+
+      expect(Result.isFailure(result)).toBe(true);
+      expect((yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout).toBe(headBefore);
     }),
   );
 

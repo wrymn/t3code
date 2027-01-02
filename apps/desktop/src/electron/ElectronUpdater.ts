@@ -151,6 +151,8 @@ export class ElectronUpdaterCheckForUpdatesError extends Schema.TaggedError<Elec
   }
 }
 
+const isForkUpdateFailure = Schema.is(ForkUpdater.ForkUpdateFailure);
+
 export class ElectronUpdaterDownloadUpdateError extends Schema.TaggedError<ElectronUpdaterDownloadUpdateError>()(
   "ElectronUpdaterDownloadUpdateError",
   {
@@ -159,7 +161,7 @@ export class ElectronUpdaterDownloadUpdateError extends Schema.TaggedError<Elect
   },
 ) {
   override get message(): string {
-    if (this.cause instanceof ForkUpdater.ForkUpdateFailure) return this.cause.message;
+    if (isForkUpdateFailure(this.cause)) return this.cause.message;
     return `Electron updater failed to download the update on channel ${this.channel ?? "default"}.`;
   }
 }
@@ -409,6 +411,13 @@ export const make = ElectronUpdater.of({
 const makeFork = (fork: ForkUpdater.ForkUpdater) =>
   ElectronUpdater.of({
     ...make,
+    checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function () {
+      const channel = autoUpdater.channel;
+      return Effect.tryPromise({
+        try: fork.checkForUpdates,
+        catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
+      });
+    }),
     downloadUpdate: Effect.suspend(() => {
       const channel = autoUpdater.channel;
       return Effect.tryPromise({

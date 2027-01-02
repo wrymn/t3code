@@ -10,6 +10,7 @@ import {
   type VcsActionOperation,
   type VcsRef,
 } from "@t3tools/client-runtime/state/vcs";
+import { isVcsActionHookRejectedError } from "@t3tools/client-runtime/state/vcs-hook-failure";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -234,6 +235,8 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
         : await vcsActionManager.track(appAtomRegistry, target, { operation, label }, run);
     if (AsyncResult.isFailure(result)) {
       const error = Cause.squash(result.cause);
+      // The hook failure sheet reports this one with its output.
+      if (isVcsActionHookRejectedError(error)) return null;
       const message =
         gitCommandErrorDetail(error) ??
         errorDisplayMessage(error, m) ??
@@ -431,6 +434,15 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
           ...(input.onProgress ? { onProgress: input.onProgress } : {}),
         });
         if (AsyncResult.isFailure(result)) {
+          if (input.featureBranch && isVcsActionHookRejectedError(Cause.squash(result.cause))) {
+            const status = await refreshStatus({
+              environmentId: thread.environmentId,
+              input: { cwd, localOnly: true },
+            });
+            if (AsyncResult.isSuccess(status) && "refName" in status.value) {
+              await updateThreadGitContext(thread, { branch: status.value.refName });
+            }
+          }
           return result;
         }
 

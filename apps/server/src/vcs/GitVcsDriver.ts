@@ -59,6 +59,7 @@ import { isMissingExecutable } from "@t3tools/source-control-core/server/discove
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
+import type { GitStagingOperations } from "./GitStaging.ts";
 import {
   makeGitVcsDriverCore,
   PATCH_RENDER_PREFIX_ARGS,
@@ -137,6 +138,7 @@ export interface GitStatusDetails {
   upstreamRef: string | null;
   hasWorkingTreeChanges: boolean;
   workingTree: VcsStatusResult["workingTree"];
+  indexRevision?: string;
   branchChanges?: VcsStatusResult["branchChanges"];
   hasUpstream: boolean;
   aheadCount: number;
@@ -169,7 +171,12 @@ export interface GitRemoteStatusDetails {
 export interface GitPreparedCommitContext {
   stagedSummary: string;
   stagedPatch: string;
+  /** Tree of the index the context describes; set when committing the index as staged. */
+  indexTree?: string;
 }
+
+/** Omitted stages every change, paths stage only those, and "staged" commits the index as is. */
+export type GitCommitSelection = readonly string[] | "staged";
 
 export interface ExecuteGitProgress {
   readonly onStdoutLine?: (line: string) => Effect.Effect<void, never>;
@@ -238,6 +245,8 @@ export interface GitCommitProgress {
 }
 
 export interface GitCommitOptions {
+  /** Skips pre-commit and commit-msg hooks for this invocation without changing repository config. */
+  readonly noVerify?: boolean;
   readonly timeoutMs?: number;
   readonly progress?: GitCommitProgress;
   /** Fails, committing and staging nothing, when the checkout is on another branch. */
@@ -247,6 +256,8 @@ export interface GitCommitOptions {
     /** The caller has not run `prepareCommitContext`, so an empty result must keep the index. */
     readonly unverified?: boolean;
   };
+  /** Refuses the commit when the index no longer matches the tree its message describes. */
+  readonly expectedIndexTree?: string;
 }
 
 export interface GitDeleteLocalBranchInput {
@@ -502,7 +513,7 @@ export class GitVcsDriver extends Context.Service<
     readonly readRefSnapshot: (cwd: string, refs?: string) => Effect.Effect<string | null>;
     readonly prepareCommitContext: (
       cwd: string,
-      filePaths?: readonly string[],
+      filePaths?: GitCommitSelection,
       options?: { readonly includePatch?: boolean },
     ) => Effect.Effect<GitPreparedCommitContext | null, GitCommandError>;
     readonly commit: (
@@ -704,7 +715,7 @@ export class GitVcsDriver extends Context.Service<
     /** Drops cached refs after something outside this driver changed them, such as a clone into `cwd`. */
     readonly invalidateRefs: (cwd: string) => Effect.Effect<void>;
     readonly listLocalBranchNames: (cwd: string) => Effect.Effect<string[], GitCommandError>;
-  }
+  } & GitStagingOperations
 >()("t3/vcs/GitVcsDriver") {}
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
