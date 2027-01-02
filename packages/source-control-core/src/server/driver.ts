@@ -13,6 +13,7 @@ import type * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 
@@ -79,11 +80,43 @@ export interface SourceControlDriverInstance {
   readonly starRepository?: (host: string, repository: string) => Effect.Effect<boolean>;
   /**
    * Variables an agent working in the checkout at `cwd` gets, so the host's CLI acts as the
-   * account Settings chose for the repository there. Empty when nothing was chosen.
+   * account Settings chose for the repository there. Empty when nothing was chosen; fails when
+   * the chosen account cannot act, since the CLI would otherwise use its default login.
    */
   readonly agentEnvironment?: (
     cwd: string,
-  ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
+    options?: AgentEnvironmentOptions,
+  ) => Effect.Effect<
+    Readonly<Record<string, Redacted.Redacted<string>>>,
+    SourceControlAccountUnavailableError
+  >;
+}
+
+/** The account Settings chose for a repository cannot act, and no other may take its place. */
+export class SourceControlAccountUnavailableError extends Schema.TaggedError<SourceControlAccountUnavailableError>()(
+  "SourceControlAccountUnavailableError",
+  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export interface AgentEnvironmentOptions {
+  /** Every repository a push goes to, whose rules come before the project's. */
+  readonly destinations?: ReadonlyArray<{ readonly host: string; readonly repository: string }>;
+  /**
+   * The repository the project is listed as, whose rule comes before that of the CLI's pick. Read
+   * only where an account could apply; it fails when Git did not say, so no rule is missed.
+   */
+  readonly project?: Effect.Effect<
+    { readonly host: string; readonly repository: string } | null,
+    Error
+  >;
+  /** The provider instance's own variables, which the agent starts with over the server's. */
+  readonly variables?: Readonly<Record<string, string | undefined>>;
+  /** Whether the agent starts without these variables, so a rule's account cannot reach it. */
+  readonly ignored?: Effect.Effect<boolean> | undefined;
 }
 
 /** What the server gives every driver. A driver builds anything else it needs itself. */

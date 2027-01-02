@@ -207,6 +207,11 @@ function selectOpenCodeRuntimeAdapter(input: {
     }),
     planSelectionTransition: (transition) =>
       Effect.flatMap(hot, (adapter) => adapter.planSelectionTransition(transition)),
+    // An unread runtime could be either, so it counts as the one that ignores it.
+    ignoresEnvironment: pick(input.resolve).pipe(
+      Effect.flatMap((adapter) => adapter.ignoresEnvironment ?? Effect.succeed(false)),
+      Effect.orElseSucceed(() => true),
+    ),
     // Restart recovery asks this unprompted, so it must not let mise install OpenCode.
     readSteers: (steers) =>
       Effect.flatMap(
@@ -388,6 +393,8 @@ export const OpenCodeDriver: ProviderDriver<
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(OpenCodeProviderCapabilities),
+      // An external server keeps the environment it was started with.
+      ignoresEnvironment: effectiveConfig.serverUrl.trim().length > 0,
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./adapter.ts"),
       create: ({ OpenCodeAdapterDriver }) =>
@@ -428,6 +435,8 @@ export const OpenCodeDriver: ProviderDriver<
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(OpenCode2ProviderCapabilities),
+      // One server runs every thread of the instance.
+      ignoresEnvironment: true,
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       hasReadSteers: true,
       loadModule: () => import("./v2/adapter.ts"),

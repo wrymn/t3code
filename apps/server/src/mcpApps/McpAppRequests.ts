@@ -22,7 +22,9 @@ import * as Schema from "effect/Schema";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
 
 /** Reports stopped sessions without starting them; app views must not spend provider turns. */
@@ -60,15 +62,22 @@ const make = Effect.gen(function* () {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const modelContext = yield* McpAppModelContext.McpAppModelContext;
+  const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
 
   const fail = (threadId: ThreadId, reason: McpAppRequestError["reason"], cause?: unknown) =>
     new McpAppRequestError({ threadId, reason, ...(cause === undefined ? {} : { cause }) });
-  const adapterFailure = (threadId: ThreadId) => (cause: ProviderAdapter.ProviderAdapterError) =>
-    fail(
+  const adapterFailure = (threadId: ThreadId) => (cause: ProviderAdapter.ProviderAdapterError) => {
+    if (cause._tag === "ProviderAdapterSessionStoppedError") {
+      return fail(threadId, "session-stopped", cause);
+    }
+    const detail = AgentSourceControlEnvironment.accountRefusalIn(cause)?.message;
+    return new McpAppRequestError({
       threadId,
-      cause._tag === "ProviderAdapterSessionStoppedError" ? "session-stopped" : "request-failed",
+      reason: "request-failed",
       cause,
-    );
+      ...(detail === undefined ? {} : { detail }),
+    });
+  };
 
   const resolveApp = Effect.fn("McpAppRequests.resolveApp")(function* (input: {
     readonly threadId: ThreadId;
@@ -109,7 +118,20 @@ const make = Effect.gen(function* () {
     if (runtime === undefined) return yield* fail(input.threadId, "session-stopped");
     const mcpApps: ProviderAdapter.ProviderAdapterMcpApps | undefined = runtime.mcpApps;
     if (mcpApps === undefined) return yield* fail(input.threadId, "provider-unsupported");
-    return { app, providerThread, mcpApps };
+    // The provider may have unloaded the thread, and loading it starts its agent again.
+    const target = {
+      providerThread,
+      runtimePolicy: (cwd: string | undefined) =>
+        runtimePolicy.resolve({
+          thread: projection.thread,
+          modelSelection: {
+            ...projection.thread.modelSelection,
+            instanceId: providerThread.providerInstanceId,
+          },
+          cwd,
+        }),
+    };
+    return { app, target, mcpApps };
   });
 
   const findTool = Effect.fn("McpAppRequests.findTool")(function* (
@@ -118,7 +140,7 @@ const make = Effect.gen(function* () {
     name: string,
   ) {
     const tools = yield* resolved.mcpApps
-      .listTools({ providerThread: resolved.providerThread, server: resolved.app.server })
+      .listTools({ ...resolved.target, server: resolved.app.server })
       .pipe(Effect.mapError(adapterFailure(threadId)));
     return tools.find((tool) => tool.name === name);
   });
@@ -144,7 +166,7 @@ const make = Effect.gen(function* () {
     }
     return yield* resolved.mcpApps
       .callTool({
-        providerThread: resolved.providerThread,
+        ...resolved.target,
         server: resolved.app.server,
         tool: input.name,
         arguments: input.arguments,
@@ -158,7 +180,7 @@ const make = Effect.gen(function* () {
     const resolved = yield* resolve(input);
     return yield* resolved.mcpApps
       .readResource({
-        providerThread: resolved.providerThread,
+        ...resolved.target,
         server: resolved.app.server,
         uri: input.uri,
       })

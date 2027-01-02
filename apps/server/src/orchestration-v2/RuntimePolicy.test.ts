@@ -9,6 +9,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -26,6 +27,7 @@ import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 
 const projectId = ProjectId.make("project:runtime-policy");
@@ -76,13 +78,19 @@ const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArra
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
-const providerInstanceFor = (instanceId: ProviderInstanceId) =>
+const providerInstanceFor = (
+  instanceId: ProviderInstanceId,
+  environment?: ProviderInstance["environment"],
+) =>
   ({
+    environment,
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
       } as ServerProvider),
     },
+    orchestrationAdapter:
+      instanceId === grokInstanceId ? { ignoresEnvironment: Effect.succeed(true) } : {},
   }) as ProviderInstance;
 
 const noWorkspace = { folders: [], extraRoots: [] };
@@ -155,17 +163,19 @@ const layerWithPolicy = (
   options?: {
     readonly workspaceFolders?: Layer.Layer<WorkspaceFolders.WorkspaceFolders>;
     readonly agentEnvironment?: Layer.Layer<AgentSourceControlEnvironment.AgentSourceControlEnvironment>;
-    readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+    /** What the thread's provider instance was started with. */
+    readonly instanceEnvironment?: ProviderInstance["environment"];
     readonly trackedFolders?: ReadonlyArray<{ readonly name: string; readonly path: string }>;
   },
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
-    Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
+    Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-        getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
+        getInstance: (instanceId) =>
+          Effect.succeed(providerInstanceFor(instanceId, options?.instanceEnvironment)),
         listInstances: Effect.succeed([]),
         listUnavailable: Effect.succeed([]),
         streamChanges: Stream.empty,
@@ -239,41 +249,74 @@ it.effect(
       const checkpoint = yield* policy.resolve({ thread, modelSelection, includeWorkspace: false });
       assert.isUndefined(checkpoint.environment);
       const turn = yield* policy.resolve({ thread, modelSelection });
-      assert.deepEqual(checkouts, ["/project-root"]);
+      yield* policy.resolve({ thread, modelSelection, cwd: "/elsewhere" });
+      assert.deepEqual(checkouts, ["/project-root", "/elsewhere"]);
       assert.notInclude(JSON.stringify(turn), "work-token");
       assert.deepEqual(ProviderAdapter.runtimePolicyEnvironment(turn), { GH_TOKEN: "work-token" });
     }).pipe(Effect.provide(layerWithPolicy(undefined, { agentEnvironment })));
   },
 );
 
-it.effect("leaves a provider instance's own GitHub token in charge of its agents", () =>
+it.effect("refuses a turn whose repository's chosen account cannot act", () =>
   Effect.gen(function* () {
     const policy = yield* RuntimePolicy.RuntimePolicyV2;
     const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
-    const turn = yield* policy.resolve({ thread, modelSelection });
-    assert.isUndefined(turn.environment);
+    const refused = yield* policy.resolve({ thread, modelSelection }).pipe(Effect.flip);
+    assert.equal(refused._tag, "SourceControlAccountUnavailableError");
+    assert.equal(refused.message, "work is signed out.");
   }).pipe(
     Effect.provide(
       layerWithPolicy(undefined, {
         agentEnvironment: Layer.succeed(
           AgentSourceControlEnvironment.AgentSourceControlEnvironment,
           AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
-            forCheckout: Effect.fn("test.forCheckout")(function* () {
-              return yield* Effect.succeed({ GH_TOKEN: Redacted.make("work-token") });
-            }),
+            forCheckout: () =>
+              Effect.fail(
+                new SourceControlAccountUnavailableError({ detail: "work is signed out." }),
+              ),
           }),
         ),
-        settings: {
-          providerInstances: {
-            [modelSelection.instanceId]: {
-              driver: "codex",
-              environment: [{ name: "GH_TOKEN", value: "instance-token", sensitive: true }],
-            },
-          },
-        },
       }),
     ),
   ),
+);
+
+it.effect(
+  "tells the forge which agents have a GitHub token of their own or cannot be given one",
+  () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+      const turn = yield* policy.resolve({ thread, modelSelection });
+      assert.isUndefined(turn.environment);
+      const refused = yield* policy
+        .resolve({ thread, modelSelection: { instanceId: grokInstanceId, model: "test-model" } })
+        .pipe(Effect.flip);
+      assert.equal(refused.message, "cannot be given an account");
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(undefined, {
+          agentEnvironment: Layer.succeed(
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment,
+            AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
+              forCheckout: Effect.fnUntraced(function* (_cwd, options) {
+                if (options?.ignored !== undefined && (yield* options.ignored)) {
+                  return yield* new SourceControlAccountUnavailableError({
+                    detail: "cannot be given an account",
+                  });
+                }
+                return options?.variables?.GH_TOKEN !== undefined
+                  ? {}
+                  : { GH_TOKEN: Redacted.make("work-token") };
+              }),
+            }),
+          ),
+          // Windows reads names without regard to case, and so does the agent started there.
+          instanceEnvironment: [{ name: "Gh_Token", value: "instance-token", sensitive: true }],
+        }),
+      ),
+      Effect.provideService(HostProcess.Platform, "win32"),
+    ),
 );
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {

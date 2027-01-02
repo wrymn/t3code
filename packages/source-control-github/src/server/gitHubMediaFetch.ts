@@ -11,6 +11,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
   GITHUB_CREDENTIALED_MEDIA_HOSTS,
+  gitHubFileRepository,
   gitHubLfsMediaUrl,
   gitHubReleaseAsset,
   type GitHubReleaseAsset,
@@ -231,8 +232,10 @@ export const make = Effect.gen(function* () {
       return yield* fetchFollowingRedirects(request.url, request.headers, null);
     }
     const upload = uploadRepository(request);
-    const account = upload ?? request.repository;
-    const signedIn = yield* credential(account);
+    // A file names its own repository, which need not be the one it is shown in.
+    const file = gitHubFileRepository(request.url);
+    const account = upload ?? file ?? request.repository;
+    const signedIn = file === null ? null : yield* credential(account);
     const repository = signedIn === null ? undefined : upload;
     const cacheKey =
       signedIn === null || repository === undefined

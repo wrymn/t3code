@@ -44,6 +44,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { RuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 
 export const ROLLBACK_FAILED_MESSAGE =
@@ -84,7 +85,7 @@ export class CheckpointRollbackExecutionError extends Schema.TaggedError<Checkpo
 const isCheckpointRollbackExecutionError = Schema.is(CheckpointRollbackExecutionError);
 const isVcsProcessExitError = Schema.is(VcsProcessExitError);
 const isCheckpointRestoreError = Schema.is(CheckpointRestoreError);
-const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingError);
+const isAboveCeiling = Schema.is(RuntimePolicyAboveCeilingError);
 
 /**
  * The message clients see when a rollback fails. Failures the user can act on
@@ -93,7 +94,9 @@ const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingErro
  */
 export function rollbackFailureClientMessage(error: CheckpointRollbackExecutionError): string {
   if (error.reason === "shared-workspace") return error.message;
-  if (isRuntimePolicyAboveCeilingError(error.cause)) return error.cause.message;
+  if (isAboveCeiling(error.cause)) return error.cause.message;
+  const refusal = AgentSourceControlEnvironment.accountRefusalIn(error.cause);
+  if (refusal !== undefined) return refusal.message;
   const restoreCause = isCheckpointRestoreError(error.cause) ? error.cause.cause : undefined;
   return isVcsProcessExitError(restoreCause) && restoreCause.detail === GIT_INDEX_LOCKED_DETAIL
     ? GIT_INDEX_LOCKED_DETAIL
@@ -557,6 +560,8 @@ export const layer: Layer.Layer<
                 target: rollbackTarget,
                 providerThreadTurns,
                 restoreFiles,
+                runtimePolicy: (cwd) =>
+                  runtimePolicy.resolve({ thread: context.thread, modelSelection, cwd }),
               });
       if (restoreFiles) {
         yield* checkpoints.restore({

@@ -467,6 +467,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   const { instance, setPresentation } = withLivePresentation(
     {
       ...created,
+      environment: secrets.environment,
       orchestrationAdapter: {
         ...created.orchestrationAdapter,
         retired: Deferred.await(retired),

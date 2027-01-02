@@ -22,6 +22,36 @@ export function parseFetchRemotes(
     .map((match) => ({ name: match[1]!, url: match[2]! }));
 }
 
+/** Every GitHub repository `git remote -v` fetches from or pushes to. */
+export function parseGitHubRemotes(remotes: string): ReadonlyArray<GitHubRepositoryLocator> {
+  return remotes.split("\n").flatMap((line) => {
+    const url = line.trim().split(/\s+/u)[1];
+    const host = url === undefined ? null : gitHubApiHostForRemote(url);
+    if (url === undefined || host === null) return [];
+    const [owner, name, ...rest] = normalizeGitRemoteUrl(url).split("/").slice(1);
+    return owner && name && rest.length === 0 ? [{ host, owner, name }] : [];
+  });
+}
+
+/** The repositories `gh repo set-default` names in `git config`; `base` stands for its remote. */
+export function parseMarkedRepositories(
+  remotes: string,
+  resolved: string,
+  defaultHost: string,
+): ReadonlyArray<GitHubRepositoryLocator> {
+  const urls = new Map(parseFetchRemotes(remotes).map(({ name, url }) => [name, url]));
+  return resolved.split("\n").flatMap((line) => {
+    const [, remote = "", name = ""] =
+      /^remote\.(.+)\.gh-resolved\s+(\S+)$/u.exec(line.trim()) ?? [];
+    const url = urls.get(remote);
+    if (url === undefined) return [];
+    // The marked repository is on its remote's host.
+    const host = gitHubApiHostForRemote(url) ?? defaultHost;
+    const locator = parseGitHubRepositorySelector(name.toLowerCase(), host);
+    return locator === null ? [] : [locator];
+  });
+}
+
 /** gh priority: marked default, upstream/github/origin, sole remote. Null if ambiguous. */
 export function selectGitHubBaseRepository(input: {
   readonly remotes: string;

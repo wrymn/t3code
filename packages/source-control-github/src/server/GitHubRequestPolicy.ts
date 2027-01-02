@@ -59,11 +59,15 @@ export class GitHubApiRequestError extends Schema.TaggedError<GitHubApiRequestEr
 export function refusedCredentialMessage(
   host: string,
   credential?: GitHubCredentials.GitHubCredentialSource,
+  account?: string,
 ): string {
   if (credential === "settings") return GitHubCredentials.savedTokenRefusedDetail(host);
   // It outranks the gh login and the account in Settings, and is read once at startup.
   if (credential === "env") {
     return `GitHub refused the server's environment token for ${host}. Replace or unset it, then restart the server.`;
+  }
+  if (account !== undefined) {
+    return `GitHub refused the login ${account} on ${host}. Run \`gh auth login --hostname ${host}\` for that account, or pick another in Settings → Source control & issues.`;
   }
   return `GitHub refused the credential for ${host}. Run \`gh auth login --hostname ${host}\`, or check the account in Settings → Source control & issues.`;
 }
@@ -75,10 +79,11 @@ export class GitHubApiAuthenticationError extends Schema.TaggedError<GitHubApiAu
     operation: Schema.String,
     /** The source of the refused credential, when known. */
     credential: Schema.optionalKey(GitHubCredentials.GitHubCredentialSource),
+    account: Schema.optionalKey(Schema.String),
   },
 ) {
   override get message(): string {
-    return refusedCredentialMessage(this.host, this.credential);
+    return refusedCredentialMessage(this.host, this.credential, this.account);
   }
 }
 
@@ -297,10 +302,10 @@ export class GitHubRequestPolicy extends Context.Service<
       ) => Effect.Effect<GitHubAnswer<A>, E, R>,
     ) => Effect.Effect<A, E | GitHubApiError, R>;
     /**
-     * The credential requests to `host` use: a token saved in Settings, else the app sign-in,
-     * else `GH_TOKEN` or `gh`. `personal` skips the app, for repositories it cannot reach.
-     * `repository` (`owner/name`, or just an owner) picks the `gh` login Settings choose for it;
-     * one with its own owner or repository rule skips the app too, since the rule names who acts.
+     * The credential requests to `host` use: the login an owner or repository rule names for
+     * `repository` (`owner/name`, or just an owner), else a token saved in Settings, else the app
+     * sign-in, else `GH_TOKEN` or `gh`. `personal` skips the app, for repositories it cannot
+     * reach. A named login that is unavailable is an error, never the next one's turn.
      */
     readonly credential: (
       host: string,
@@ -312,16 +317,17 @@ export class GitHubRequestPolicy extends Context.Service<
     ) => Effect.Effect<Option.Option<GitHubHeldCredential>, GitHubAppSignIn.GitHubAppSessionError>;
     /**
      * Runs `effect` as the account Settings choose for `repository` (`owner/name`, or an owner).
-     * A pinned credential still wins, and so does a repository set further out: a fork read
-     * while checking out its pull request uses the account of the repository it targets.
+     * A pinned credential still wins, and so does a repository set further out, unless a rule
+     * covers this one: a fork read while checking out its pull request uses the account of the
+     * repository it targets, but never in place of the account chosen for the fork.
      */
     readonly withRepositoryAccount: <A, E, R>(
       input: { readonly host: string; readonly repository: string | null },
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>;
     /**
-     * The fingerprint of the credential `repository` is read with on `host`, after any chosen
-     * login `gh` no longer holds gave way; empty when there is none, which the read then reports.
+     * The fingerprint of the credential `repository` is read with on `host`; empty when there is
+     * none, such as a chosen login `gh` no longer holds, which the read then reports.
      */
     readonly credentialScope: (host: string, repository: string) => Effect.Effect<string>;
     /** Whether a background read would go out now, past both quota reserves and any pause. */
@@ -424,23 +430,17 @@ export const make = Effect.gen(function* () {
       return { ...scoped.held, fromApp: scoped.held.source === "app" } satisfies ChosenCredential;
     }
     const repository = explicitRepository ?? scoped?.repository ?? null;
-    const saved = yield* credentials.saved(host);
+    // Fails when a rule names a login that is unavailable: the app must not act in its place.
+    const saved = yield* credentials.saved(host, repository);
     if (Option.isSome(saved)) {
       return {
         token: saved.value.token,
         fingerprint: saved.value.fingerprint,
-        source: saved.value.source,
+        ...originOf(saved.value),
         fromApp: false,
-      };
+      } satisfies ChosenCredential;
     }
-    // An owner or repository rule names who acts, so the login it picked outranks the app.
-    const ruled =
-      repository !== null &&
-      !personal &&
-      (yield* Effect.option(credentials.get(host, repository))).pipe(
-        Option.exists((own) => own.ruled === true),
-      );
-    if (personal || ruled) return yield* personalCredential(host, repository);
+    if (personal) return yield* personalCredential(host, repository);
     const app = yield* Effect.result(appCredential(host));
     // An app session that cannot refresh right now steps aside for the user's own credential.
     if (Result.isFailure(app)) {
@@ -490,13 +490,23 @@ export const make = Effect.gen(function* () {
       effect: Effect.Effect<A, E, R>,
     ) {
       const host = normalizeHost(input.host);
-      if (input.repository === null || (yield* GitHubCredentialRepository)?.host === host) {
+      const outer = yield* GitHubCredentialRepository;
+      if (
+        input.repository === null ||
+        (outer?.host === host &&
+          (outer.repository === input.repository ||
+            !(yield* credentials.hasRule(host, input.repository))))
+      ) {
         return yield* effect;
       }
+      // A credential pinned for the outer repository is not this one's: its own rule brought us here.
+      const pinned = outer?.host === host ? null : yield* PinnedGitHubCredential;
       const held = yield* choose(host, false, input.repository).pipe(
         Effect.orElseSucceed(() => undefined),
+        Effect.provideService(PinnedGitHubCredential, pinned),
       );
       return yield* effect.pipe(
+        Effect.provideService(PinnedGitHubCredential, pinned),
         Effect.provideService(GitHubCredentialRepository, {
           host,
           repository: input.repository,
@@ -568,6 +578,7 @@ export const make = Effect.gen(function* () {
           return yield* new GitHubApiAuthenticationError({
             ...context,
             ...(held.source === undefined ? {} : { credential: held.source }),
+            ...(held.account === undefined ? {} : { account: held.account }),
           });
         case "NotFound":
           return yield* new GitHubApiNotFoundError({

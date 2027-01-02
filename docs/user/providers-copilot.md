@@ -12,7 +12,7 @@ For Enterprise Cloud choose that sign-in method and enter your `ghe.com` address
 
 - Without a system keychain, approving file storage saves an **unencrypted** login in `~/.copilot/config.json` (or under `COPILOT_HOME`). Remove it there manually to sign out.
 - **Sign out** affects the terminal and other providers sharing that login, stops running threads and can fall back to another account. For a `gh` login use **Switch account** to give Copilot its own login.
-- **Use GitHub token** overrides the login for one instance. Selecting a [repository account](./source-control.md#several-github-accounts) doesn't switch Copilot itself.
+- **Use GitHub token** overrides the login for one instance. Selecting a [repository account](./source-control.md#several-github-accounts) doesn't switch Copilot itself. An instance with its own `COPILOT_GITHUB_TOKEN` also gives the repository's account to `gh`. T3 Code refuses turns of other instances in a repository with a chosen account, since their `gh` would act as another login.
 
 ## Models and context window
 

@@ -88,6 +88,21 @@ const makeSsoFixture = (uploadUrl: string) => {
 };
 
 describe("GitHubMediaFetch", () => {
+  it.effect.each([
+    ["https://raw.githubusercontent.com/acme/private/main/a.png", "acme/private"],
+    ["https://media.githubusercontent.com/media/%61cme/private/main/a.png", "acme/private"],
+    // No repository to look a rule up by, so no login is sent either.
+    ["https://raw.githubusercontent.com//acme/private/a.png", null],
+  ] as const)("reads %s as the account of the repository it names", ([url, repository]) => {
+    const { layer, credentialScopes, requests } = makeSsoFixture(url);
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make;
+      yield* fetchMedia({ url, repository: PR_REPOSITORY, headers: {} });
+      expect(credentialScopes).toEqual(repository === null ? [] : [repository]);
+      expect(requests[0]?.authorization).toBe(repository === null ? undefined : "Bearer account-a");
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
   it.effect("loads private media immediately after login with the GitHub credential", () => {
     let lookups = 0;
     const authorizations: Array<string | undefined> = [];
@@ -107,6 +122,7 @@ describe("GitHubMediaFetch", () => {
         Layer.merge(
           Layer.mock(GitHubRest.GitHubRest)({}),
           Layer.mock(GitHubCredentials.GitHubCredentials)({
+            hasRule: () => Effect.succeed(false),
             get: (host) =>
               ++lookups === 1
                 ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host }))
@@ -155,6 +171,7 @@ describe("GitHubMediaFetch", () => {
         Layer.merge(
           Layer.mock(GitHubRest.GitHubRest)({}),
           Layer.mock(GitHubCredentials.GitHubCredentials)({
+            hasRule: () => Effect.succeed(false),
             get: (host) =>
               Effect.succeed({
                 host,
@@ -278,6 +295,7 @@ describe("GitHubMediaFetch", () => {
             Layer.mergeAll(
               // Signed in only through the app, which `GitHubCredentials` does not hold.
               Layer.mock(GitHubCredentials.GitHubCredentials)({
+                hasRule: () => Effect.succeed(false),
                 get: (host) => Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host })),
               }),
               Layer.mock(GitHubRest.GitHubRest)({
@@ -470,6 +488,7 @@ describe("GitHubMediaFetch", () => {
           Layer.merge(
             Layer.mock(GitHubRest.GitHubRest)({}),
             Layer.mock(GitHubCredentials.GitHubCredentials)({
+              hasRule: () => Effect.succeed(false),
               get: (host) =>
                 Effect.succeed({
                   host,

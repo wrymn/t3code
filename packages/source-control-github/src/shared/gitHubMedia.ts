@@ -55,6 +55,20 @@ export function gitHubLfsMediaUrl(rawUrl: string): string | null {
     : null;
 }
 
+/** The repository a raw or LFS file URL names; `undefined` when the URL is not of a file host. */
+export function gitHubFileRepository(rawUrl: string): string | null | undefined {
+  const url = URL.parse(rawUrl);
+  const host = url?.hostname.toLowerCase();
+  if (url === null || (host !== RAW_HOST && host !== LFS_HOST)) return undefined;
+  const [owner, name] = url.pathname.split("/").slice(host === LFS_HOST ? 2 : 1);
+  try {
+    const repository = decodeURIComponent(`${owner}/${name}`);
+    return /^[\w.-]+\/[\w.-]+$/u.test(repository) ? repository : null;
+  } catch {
+    return null;
+  }
+}
+
 export function gitHubMediaUrl(url: URL): SourceControlMediaUrl | null {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();

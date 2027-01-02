@@ -79,6 +79,7 @@ import {
   threadPullRequestKeyOf,
 } from "../sourceControl/threadPullRequests.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 
 import {
   historicalMessage,
@@ -1089,6 +1090,7 @@ export const make = Effect.gen(function* () {
     const provider = yield* sourceControlProvider(cwd).pipe(Effect.orElseSucceed(() => null));
     yield* provider?.recordBranchBase?.({ cwd, branch, baseBranch }) ?? Effect.void;
   });
+  const asRepositoryAccount = yield* AgentSourceControlEnvironment.makePushAsRepositoryAccount;
   // Publishing a branch that tracks its base records that base first, even when the push then
   // fails, so the host hears of it after every successful push rather than the first attempt.
   const pushCurrentBranch = Effect.fn("GitManager.pushCurrentBranch")(function* (
@@ -1096,7 +1098,9 @@ export const make = Effect.gen(function* () {
     branch: string | null,
     expectedBranch?: string,
   ) {
-    const result = yield* gitCore.pushCurrentBranch(cwd, branch, { expectedBranch });
+    const result = yield* gitCore
+      .pushCurrentBranch(cwd, branch, { expectedBranch })
+      .pipe(asRepositoryAccount);
     if (result.status === "pushed" && result.branch) {
       yield* shareBranchBase(cwd, result.branch);
     }
@@ -3605,6 +3609,7 @@ export const make = Effect.gen(function* () {
         pushes: true,
       })
       .pipe(
+        asRepositoryAccount,
         Effect.mapError(
           (cause) =>
             pushHooksUnapproved(branch, cause) ??

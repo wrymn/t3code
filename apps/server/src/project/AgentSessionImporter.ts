@@ -34,6 +34,7 @@ import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenance.ts";
+import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
@@ -177,6 +178,7 @@ const make = Effect.gen(function* () {
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
   const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
   const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -641,6 +643,13 @@ const make = Effect.gen(function* () {
     });
     // The registry admits this open against sign-in changes, like any other open.
     const adapter = yield* registry.get(thread.modelSelection.instanceId);
+    const cwd = thread.worktreePath ?? input.workspaceRoot;
+    // The agent starts for real, so it needs the account chosen for the repository, as a turn does.
+    const { environment } = yield* runtimePolicy.resolve({
+      thread,
+      modelSelection: thread.modelSelection,
+      cwd,
+    });
     const snapshot = yield* adapter
       .openSession({
         threadId: input.threadId,
@@ -649,7 +658,8 @@ const make = Effect.gen(function* () {
         runtimePolicy: {
           runtimeMode: thread.runtimeMode,
           interactionMode: thread.interactionMode,
-          cwd: thread.worktreePath ?? input.workspaceRoot,
+          cwd,
+          ...(environment === undefined ? {} : { environment }),
         },
         initialNativeThreadId: nativeThreadId,
         requireExistingSession: true,

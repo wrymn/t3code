@@ -270,7 +270,7 @@ function OverridesSection(props: {
           note={
             group.selectable.includes(account)
               ? null
-              : { tone: "warning", text: msg("Signed out. Uses the default.") }
+              : { tone: "warning", text: msg("Signed out. Sign in again or choose another.") }
           }
           disabled={disabled}
           {...(disabled
@@ -357,7 +357,9 @@ export function ProjectAccountSection(props: {
       problem={problem}
       footer={
         variable
-          ? m(msg`${{ variable }} is set on the server and overrides this choice.`)
+          ? m(
+              msg`${{ variable }} is set on the server and is used unless a login is chosen here or for the owner.`,
+            )
           : m(msg`Pull requests in ${{ repository: first.repository }} use this login.`)
       }
     >
@@ -372,8 +374,12 @@ export function ProjectAccountSection(props: {
             key={environment.environmentId}
             oneLine
             title={rows.length > 1 ? environment.label : m(msg("Account"))}
-            value={rule === undefined || stale ? fallback : rule}
-            note={stale ? { tone: "warning", text: msg("Signed out. Uses the default.") } : null}
+            value={rule ?? fallback}
+            note={
+              stale
+                ? { tone: "warning", text: msg("Signed out. Sign in again or choose another.") }
+                : null
+            }
             disabled={disabled}
             {...(disabled
               ? {}

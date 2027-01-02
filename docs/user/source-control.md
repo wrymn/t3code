@@ -31,9 +31,26 @@ Install Git and sign in on the machine running your agents. Enable the host in *
 
 ### Several GitHub accounts
 
-Update all clients first. On web or desktop select a `gh` account per owner in **Source control & issues → GitHub** or per repository in project **Source control**. Saved tokens and `GH_TOKEN` override these choices. Otherwise T3 tries repository, owner, host, then active `gh` login.
+With more than one `gh` login on a host, pick a login per repository owner (such as your company's organization) under **Settings → Source control & issues → GitHub**, and per repository in a project's **Source control** settings. A repository's choice wins over its owner's, then the host's default account; with none of these, T3 Code uses the active `gh` login. Choices are set on web and desktop.
 
-Restart agent sessions after switching and verify the account before writing. Explicit provider credentials, external OpenCode, Copilot and Enterprise Server can use different logins. See [Copilot](./providers-copilot.md).
+T3 Code never replaces a chosen login with another one. If `gh` no longer holds it, GitHub work for that repository fails, including its issues, new agent turns there are refused, and T3 Code pushes nothing. Sign in to it again with `gh auth login`, or choose another account. Signing in makes that login `gh`'s active one, so run `gh auth switch` afterwards if your other projects rely on a different one. T3 Code remembers a token for up to five minutes: after you sign a login out or revoke it, that login's old token can still be tried until then, but never another login's.
+
+An account chosen for an owner or repository also wins over a saved token, the GitHub App sign-in, `GH_TOKEN` on the server, and a provider instance's own `GH_TOKEN` or `GITHUB_TOKEN`. The host's default account does not: a saved token or `GH_TOKEN` still wins over it. To restrict a project to one account, choose the account for its owner or repository. Turning a GitHub host off stops T3 Code's own requests to it, not the login agents get.
+
+The choice covers T3 Code's own GitHub reads and writes, pushes made from T3 Code, and agents:
+
+- Codex, Claude, Grok Build, Antigravity, OpenCode, Pi, Muse, Kiro, and ACP registry agents get the chosen login's token as `GH_TOKEN` on github.com and GHE.com, so `gh` in their session acts as that account. A changed choice or a new sign-in applies from the next turn. A turn that is already running, including messages that steer it, keeps the login it started with, and background work keeps its account's old token until it ends.
+- OpenCode 2, external OpenCode servers, and GitHub Copilot without `COPILOT_GITHUB_TOKEN` cannot be given a login. T3 Code refuses their turns on github.com and GHE.com in a repository whose owner or repository has a chosen account. Use another provider there, or clear the choice. With only a default account for the host, they run with their own credentials.
+- On GitHub Enterprise Server, agents and pushes keep `gh`'s login for that host.
+- An agent follows the choice for the project's repository. If that has none, it follows the choice for any other repository among the checkout's remotes, or the one its `GH_REPO` names.
+- A push follows the choice for the repository it goes to, then the project's.
+- A remote that pushes to several repositories needs one account for all of them; otherwise T3 Code refuses the push.
+- While the server's settings file cannot be read, GitHub work and agents fail rather than run without your choices.
+- `git` follows the choice only where it asks `gh` for credentials (`gh auth setup-git`). SSH keys and other credential helpers, such as the macOS keychain, keep their own identity. So do clones and fetches made by T3 Code.
+
+This decides which login T3 Code hands out. It does not isolate the computer: an agent with shell access can still reach other logins stored there.
+
+Update the server and every connected client before using these choices: an older client can drop them when it changes a host's account.
 
 ### Bitbucket tokens
 

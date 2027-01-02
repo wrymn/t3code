@@ -7948,7 +7948,6 @@
   "9b0330fdb23be18a": ["Model unavailable on ", ["environments"], "."],
   "d66fb5526257009b": "Scanning…",
   "9c8ace2d70d93be6": [["variable"], " is set on the server and overrides this choice."],
-  "db250ece72d9837f": ["The chosen login is signed out, so the active ", ["cli"], " login is used."],
   "0e943684150dec45": "Coming soon",
   "99dc2bc33b72657d": "Accounts",
   "21ea2281d6013397": ["Sign in with ", ["command"], " on the server host, then scan again."],
@@ -7963,7 +7962,6 @@
   "1cf0e73dd95a3fe8": ["Overrides · ", ["host"]],
   "6367e99221dba606": "Overrides",
   "b393cf6dbb6ba5c4": "Use another login for one owner or repository.",
-  "2937d6ac1965dbfe": "Signed out. Uses the default.",
   "84fc1036293dd1e9": "Remove override",
   "0f0ef7cfca80f398": "Add override",
   "5afcbb0254e5ad1a": "Repository owners",
@@ -8140,5 +8138,8 @@
   "57dc123a383c3d0f": [["count"], " working"],
   "2489aef3d8315cca": "Shows its request in the captain's chat",
   "883a983b7d95bde8": "Runs this thread",
-  "62231e7cc643ba4d": "Start an ordinary thread"
+  "62231e7cc643ba4d": "Start an ordinary thread",
+  "9288c61f1db2c95f": ["The chosen login is signed out, and no other login is used in its place. Sign in to it again with ", ["cli"], ", or choose another."],
+  "98bfa199bea38636": "Signed out. Sign in again or choose another.",
+  "6c12617533edc0e4": [["variable"], " is set on the server and is used unless a login is chosen here or for the owner."]
 }

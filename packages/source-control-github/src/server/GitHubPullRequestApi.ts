@@ -3726,9 +3726,15 @@ export const make = Effect.gen(function* () {
             });
           }
           const ref = `refs/heads/${branch.headRefName}`;
+          // A fork with an account of its own is read and written as that account.
+          const asFork = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+            policy.withRepositoryAccount(
+              { host: input.host, repository: branch.headRepository?.nameWithOwner ?? null },
+              effect,
+            );
           const source = yield* client
             .PullRequestSourceBranch({ repositoryId, ref })
-            .pipe(graphql({ ...target, allowReserve: true }));
+            .pipe(graphql({ ...target, allowReserve: true }), asFork);
           const repository = source.node?.__typename === "Repository" ? source.node : null;
           if (repository === null) {
             return yield* new GitHubBranchDeletionRefusedError({
@@ -3765,7 +3771,7 @@ export const make = Effect.gen(function* () {
                 ],
               },
             })
-            .pipe(graphql(target));
+            .pipe(graphql(target), asFork);
         });
       }
       if (input.stackNumber !== undefined) {

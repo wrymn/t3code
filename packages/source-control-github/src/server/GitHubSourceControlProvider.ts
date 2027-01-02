@@ -141,19 +141,27 @@ export function parseGitHubAuth(
         detail:
           chosen.environmentVariable === null
             ? undefined
-            : `Using ${chosen.environmentVariable} from the server environment; it overrides the account chosen in Settings.`,
+            : `Using ${chosen.environmentVariable} from the server environment; it overrides the default account chosen in Settings.`,
       }),
       ...accounts,
     };
   }
 
   if (fallback) {
+    const signedOut = orderedHosts.flatMap((host) => {
+      const choice = settings.hosts[host];
+      return choice?.enabled !== false && choice?.account !== undefined
+        ? [{ host, account: choice.account }]
+        : [];
+    })[0];
     return {
       ...providerAuth({
         status: "unauthenticated",
-        host: fallback.host,
+        host: signedOut?.host ?? fallback.host,
         detail:
-          "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues.",
+          signedOut === undefined
+            ? "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues."
+            : new GitHubCredentials.GitHubNotSignedInError(signedOut).message,
       }),
       ...accounts,
     };
@@ -293,7 +301,7 @@ export const makeDiscovery = Effect.gen(function* () {
                   ? "Using the token saved in Settings; it overrides GH_TOKEN and the gh login."
                   : signedIn
                     ? `Signed in with ${appName}.`
-                    : `Using ${variable} from the server environment; it overrides the account chosen in Settings.`,
+                    : `Using ${variable} from the server environment; it overrides the default account chosen in Settings.`,
               })
             : Result.isFailure(viewer) && viewer.failure._tag !== "GitHubApiAuthenticationError"
               ? providerAuth({
@@ -325,7 +333,8 @@ export const makeDiscovery = Effect.gen(function* () {
         Effect.catchTags({
           GitHubCliMissingError: () => Effect.succeed(false),
           GitHubHostDisabledError: () => Effect.succeed(true),
-          GitHubNotSignedInError: () => Effect.succeed(false),
+          // A login pinned for the host makes it GitHub even while that login is signed out.
+          GitHubNotSignedInError: (error) => Effect.succeed(error.account !== undefined),
         }),
         Effect.map((known) =>
           known
@@ -403,23 +412,25 @@ function fromGitHubApiError(
   switch (error._tag) {
     case "GitHubCliMissingError":
       return failure(
-        GitHubCredentials.isGitHubDotCom(error.host)
+        error.account === undefined && GitHubCredentials.isGitHubDotCom(error.host)
           ? "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
-          : GitHubCredentials.missingCredentialMessage(error.host),
+          : error.message,
         error,
         "missing-tool",
       );
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "SettingsSecretUnresolvedError":
       return failure(error.message, error, "unauthenticated");
     case "GitHubApiAuthenticationError":
       return failure(
-        GitHubCredentials.isGitHubDotCom(error.host) &&
+        error.account === undefined &&
+          GitHubCredentials.isGitHubDotCom(error.host) &&
           error.credential !== "settings" &&
           error.credential !== "env"
           ? "GitHub is not authenticated. Run `gh auth login` (or set GH_TOKEN) and retry."
-          : GitHubRequestPolicy.refusedCredentialMessage(error.host, error.credential),
+          : error.message,
         error,
         "unauthenticated",
       );
@@ -899,12 +910,15 @@ export const make = Effect.gen(function* () {
   const repositoryIds = yield* Cache.makeWith(
     (key: string) => {
       const [host = "", owner = "", name = ""] = key.split("/");
-      return rest({
-        host,
-        operation: "getRepository",
-        path: `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
-        allowReserve: true,
-      }).pipe(
+      return asAccountOf(
+        { host, owner, name },
+        rest({
+          host,
+          operation: "getRepository",
+          path: `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
+          allowReserve: true,
+        }),
+      ).pipe(
         Effect.flatMap((response) => {
           const decoded = decodeRepositoryId(response.body);
           return Result.isSuccess(decoded)
@@ -1007,7 +1021,8 @@ export const make = Effect.gen(function* () {
         const known = remoteFor(headNameWithOwner);
         if (known !== null) return known;
         const [owner, name] = headNameWithOwner.split("/");
-        // A private fork is visible to whoever can see the repository it was opened against.
+        // A private fork is visible to whoever can see the repository it was opened against; one
+        // with a rule of its own still uses that account.
         const fork = yield* asAccountOf(
           base,
           readRepository({ host: base.host, owner: owner!, name: name! }),
@@ -1400,16 +1415,14 @@ export const make = Effect.gen(function* () {
             new GitHubRepositoryLookupError({ userFacingDetail: detail }),
           );
         }
-        // An organization's repository is created by the account Settings choose for its owner.
-        const asOwner = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          locator === null
-            ? effect
-            : api.withRepositoryAccount({ host: locator.host, repository: locator.owner }, effect);
-        const viewer = locator === null ? null : yield* asOwner(readViewerLogin(locator.host));
-        const owner = locator?.owner ?? viewer;
-        const name = locator?.name ?? input.repository.trim();
         const host = locator?.host ?? (environment.GH_HOST?.trim().toLowerCase() || "github.com");
-        const isViewer = viewer !== null && owner?.toLowerCase() === viewer.toLowerCase();
+        const name = locator?.name ?? input.repository.trim();
+        const owner = locator?.owner ?? (yield* readViewerLogin(host));
+        // Settings can already choose an account for the new repository, or for its owner.
+        const asOwner = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          asAccountOf({ host, owner, name }, effect);
+        const viewer = yield* asOwner(readViewerLogin(host));
+        const isViewer = owner.toLowerCase() === viewer.toLowerCase();
         const response = yield* asOwner(
           rest(
             {
@@ -1417,13 +1430,10 @@ export const make = Effect.gen(function* () {
               operation: "createRepository",
               method: "POST",
               allowReserve: true,
-              path:
-                isViewer || owner === null
-                  ? "user/repos"
-                  : `orgs/${encodeURIComponent(owner)}/repos`,
+              path: isViewer ? "user/repos" : `orgs/${encodeURIComponent(owner)}/repos`,
               body: { name, private: input.visibility === "private" },
             },
-            `No organization named ${owner ?? "that"} that this account can create repositories in.`,
+            `No organization named ${owner} that this account can create repositories in.`,
           ),
         );
         const decoded = decodeRawRepository(response.body);

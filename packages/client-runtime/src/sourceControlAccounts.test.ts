@@ -50,6 +50,17 @@ describe("account rules", () => {
     expect(cleared).toEqual({});
   });
 
+  it("reads as a chosen login that is signed out, never as the active one in its place", () => {
+    const group = {
+      ...emptyHostAccountGroup("github.com"),
+      activeAccount: "personal",
+      selectable: ["personal", "work"],
+    };
+    const choice = { enabled: true, account: "gone" };
+    // Every signed-in login differs from the one chosen, so the first is offered.
+    expect(newOverrideAccount(group, choice, "owner", "acme")).toBe("personal");
+  });
+
   it("starts a new override on a login other than the one it reads as now", () => {
     const group = {
       ...emptyHostAccountGroup("github.com"),

@@ -8454,7 +8454,6 @@
   "9b0330fdb23be18a": ["Modèle indisponible sur ", ["environments"], "."],
   "d66fb5526257009b": "Analyse…",
   "9c8ace2d70d93be6": [["variable"], " est définie sur le serveur et remplace ce choix."],
-  "db250ece72d9837f": ["Le compte choisi est déconnecté ; le compte ", ["cli"], " actif est utilisé."],
   "0e943684150dec45": "Bientôt disponible",
   "99dc2bc33b72657d": "Comptes",
   "21ea2281d6013397": ["Connectez-vous avec ", ["command"], " sur le serveur, puis relancez l'analyse."],
@@ -8469,7 +8468,6 @@
   "1cf0e73dd95a3fe8": ["Exceptions · ", ["host"]],
   "6367e99221dba606": "Exceptions",
   "b393cf6dbb6ba5c4": "Utilisez un autre compte pour un propriétaire ou un dépôt.",
-  "2937d6ac1965dbfe": "Déconnecté. Utilise le compte par défaut.",
   "84fc1036293dd1e9": "Supprimer l'exception",
   "0f0ef7cfca80f398": "Ajouter une exception",
   "5afcbb0254e5ad1a": "Propriétaires de dépôts",
@@ -8646,5 +8644,8 @@
   "57dc123a383c3d0f": [["count"], " en cours"],
   "2489aef3d8315cca": "Affiche sa demande dans la discussion du capitaine",
   "883a983b7d95bde8": "Dirige ce fil",
-  "62231e7cc643ba4d": "Démarrer un fil ordinaire"
+  "62231e7cc643ba4d": "Démarrer un fil ordinaire",
+  "9288c61f1db2c95f": ["Le compte choisi est déconnecté et aucun autre compte n’est utilisé à sa place. Reconnectez-le avec ", ["cli"], " ou choisissez-en un autre."],
+  "98bfa199bea38636": "Déconnecté. Reconnectez-le ou choisissez-en un autre.",
+  "6c12617533edc0e4": [["variable"], " est défini sur le serveur et est utilisé sauf si un compte est choisi ici ou pour le propriétaire."]
 }

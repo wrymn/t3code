@@ -3219,7 +3219,9 @@ export declare namespace PullRequestActionStateLegacy {
 /** A repository contains the content for a project. */
 export const PullRequestBranchToDeleteRepositoryPullRequestHeadRepositoryRepository = Schema.Struct({
   /** The Node ID of the Repository object */
-  id: Shared.ID
+  id: Shared.ID,
+  /** The repository's name with owner. */
+  nameWithOwner: Schema.String
 })
 export interface PullRequestBranchToDeleteRepositoryPullRequestHeadRepositoryRepository extends Schema.Struct.Type<typeof PullRequestBranchToDeleteRepositoryPullRequestHeadRepositoryRepository.fields> {}
 
@@ -3254,7 +3256,7 @@ export const PullRequestBranchToDelete = GraphQL.query("PullRequestBranchToDelet
       { name: "number", body: "Int!" }
     ],
     selections: [
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){pullRequest(number:$", "number", "){state headRefName baseRefName headRefOid headRepository{id}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){pullRequest(number:$", "number", "){state headRefName baseRefName headRefOid headRepository{id nameWithOwner}}}"] }
     ],
     fragments: []
   },

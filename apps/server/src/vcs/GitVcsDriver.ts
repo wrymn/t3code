@@ -14,6 +14,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import type * as Redacted from "effect/Redacted";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -468,6 +469,17 @@ export type RepositoryHooksPolicy =
 export const RepositoryHooks = Context.Reference<RepositoryHooksPolicy>("t3/vcs/RepositoryHooks", {
   defaultValue: () => ({ _tag: "all" }),
 });
+
+/**
+ * Variables for a push, such as `GH_TOKEN` for Git's `gh` credential helper. Asked as the push
+ * starts, with the remote it names: a failure stops it.
+ */
+export const PushEnvironment = Context.Reference<
+  (
+    cwd: string,
+    remote: string | undefined,
+  ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>, GitCommandError>
+>("t3/vcs/PushEnvironment", { defaultValue: () => () => Effect.succeed({}) });
 
 export const BackgroundGitWork = VcsProcess.BackgroundGitWork;
 

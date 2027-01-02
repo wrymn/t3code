@@ -48,6 +48,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -66,6 +67,8 @@ import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
+import { accountRefusalIn } from "../../sourceControl/AgentSourceControlEnvironment.ts";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
@@ -2242,6 +2245,62 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           "http://127.0.0.1:43123/mcp/up/~sender",
         );
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("reloads a Codex thread as the account newly chosen for its repository", () =>
+    Effect.gen(function* () {
+      let configUnreadable = false;
+      const { thread, controller, nativeThreadId } = yield* openCodexHarness({
+        scenario: "changed-account",
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) =>
+            configUnreadable && method === "config/read"
+              ? Effect.fail(codexRpcError(method, -32603, "config unreadable"))
+              : fallback(),
+        },
+      });
+      const turnAs = (account: string, token = `${account}-token`) =>
+        thread.turn("Open a pull request.", {
+          runtimePolicy: {
+            environment: {
+              GH_TOKEN: Redacted.make(token, { label: `github.com/${account}` }),
+            },
+          },
+        });
+      yield* thread.turn("Look around.");
+      yield* turnAs("work");
+      yield* turnAs("work");
+      const requests = controller
+        .requests()
+        .filter(({ method }) =>
+          ["thread/unsubscribe", "thread/resume", "turn/start"].includes(method),
+        );
+      assert.deepEqual(
+        requests.map(({ method }) => method),
+        ["turn/start", "thread/unsubscribe", "thread/resume", "turn/start", "turn/start"],
+      );
+      assert.include(requests[2]?.params, { threadId: nativeThreadId() });
+      assert.nestedPropertyVal(
+        requests[2]?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "work-token",
+      );
+      // Signing in again may have revoked the token the thread's shells hold.
+      yield* turnAs("work", "renewed-token");
+      assert.nestedPropertyVal(
+        controller.requests().findLast(({ method }) => method === "thread/resume")?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "renewed-token",
+      );
+      // Without the config the thread cannot be reloaded, so it must not run on the older token.
+      configUnreadable = true;
+      const refused = yield* Effect.flip(turnAs("work", "newest-token"));
+      assert.include(String((refused as { cause?: unknown }).cause), "chosen account");
+      assert.lengthOf(
+        controller.requests().filter(({ method }) => method === "turn/start"),
+        4,
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect("asks Codex to refresh MCP tools when a server says its list changed", () =>
@@ -6398,6 +6457,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
   it.effect("resumes an unloaded native thread and retries an MCP resource read", () =>
     Effect.gen(function* () {
       let readCalls = 0;
+      let unreadable = false;
       const { harness, thread, controller } = yield* openCodexHarness({
         scenario: "mcp-resource-recovery",
         client: {
@@ -6416,6 +6476,7 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
               return Effect.succeed(mcpResourceResult);
             }
             if (method === "thread/read") {
+              if (unreadable) return Effect.fail(codexRpcError(method, -32600, "unreadable"));
               return Effect.succeed({
                 thread: {
                   id: (params as { readonly threadId: string }).threadId,
@@ -6427,17 +6488,57 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
           },
         },
       });
-      const result = yield* harness.session.mcpApps!.readResource({
-        providerThread: thread.currentProviderThread(),
-        server: "weather",
-        uri: MCP_APP_RESOURCE,
-      });
+      const read = (runtimePolicy?: ProviderAdapter.ProviderAdapterLoadPolicy) =>
+        harness.session.mcpApps!.readResource({
+          providerThread: thread.currentProviderThread(),
+          server: "weather",
+          uri: MCP_APP_RESOURCE,
+          ...(runtimePolicy === undefined ? {} : { runtimePolicy }),
+        });
+      const resumeOf = () => controller.requests().findLast((r) => r.method === "thread/resume");
+      // Loading can start the agent, so nothing loads while the repository's account cannot act.
+      const signedOut = new SourceControlAccountUnavailableError({ detail: "work is signed out." });
+      for (const refused of [read(), read(() => Effect.fail(signedOut))]) {
+        readCalls = 0;
+        yield* Effect.flip(refused);
+        assert.isUndefined(resumeOf());
+      }
+      readCalls = 0;
+      const error = yield* Effect.flip(read(() => Effect.fail(signedOut)));
+      assert.equal(accountRefusalIn(error), signedOut);
+      const cwds: Array<string | undefined> = [];
+      const policyFor = (cwd: string | undefined) =>
+        Effect.sync(() => {
+          cwds.push(cwd);
+          return {
+            cwd: cwd ?? "/thread-project",
+            runtimeMode: "full-access" as const,
+            interactionMode: "default" as const,
+            environment: { GH_TOKEN: Redacted.make("work-token") },
+          };
+        });
+      readCalls = 0;
+      const result = yield* read(policyFor);
       assert.deepEqual(result, mcpResourceResult);
-      const resumeReq = controller.requests().find((r) => r.method === "thread/resume");
+      const resumeReq = resumeOf();
+      assert.nestedPropertyVal(
+        resumeReq?.params,
+        "config.shell_environment_policy\\.set\\.GH_TOKEN",
+        "work-token",
+      );
       assert.ok(!Predicate.hasProperty(resumeReq?.params, "cwd"));
       assert.ok(!Predicate.hasProperty(resumeReq?.params, "model"));
       const lastConfigRead = controller.requests().findLast((r) => r.method === "config/read");
       assert.deepEqual(lastConfigRead?.params, { cwd: "/weather-project", includeLayers: false });
+
+      // Without the saved directory, it loads in the one the account was chosen for.
+      unreadable = true;
+      readCalls = 0;
+      yield* read(policyFor);
+      assert.deepEqual(cwds, ["/weather-project", undefined]);
+      assert.propertyVal(resumeOf()?.params, "cwd", "/thread-project");
+      const config = controller.requests().findLast((r) => r.method === "config/read");
+      assert.propertyVal(config?.params, "cwd", "/thread-project");
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

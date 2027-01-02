@@ -198,6 +198,8 @@ it.layer(layerTest)("CursorDriver", (it) => {
           interactionMode: "default",
           cwd: process.cwd(),
         });
+        // Its workers start with the repository's variables, so a chosen account reaches them.
+        expect(instance.orchestrationAdapter.ignoresEnvironment).toBeUndefined();
         const runtime = yield* instance.orchestrationAdapter.openSession({
           threadId,
           providerSessionId: ProviderSessionId.make("cursor-browser-session"),

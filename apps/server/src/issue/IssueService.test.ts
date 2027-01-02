@@ -297,6 +297,42 @@ function makeService(input: {
 }
 
 describe("IssueService", () => {
+  it.effect("filters by the tracker's own word for the viewer, and says which account failed", () =>
+    Effect.gen(function* () {
+      const viewers: Array<string | null> = [];
+      const detail = "acme/web uses the GitHub account work, which is unavailable.";
+      const service = yield* makeService({
+        projects: [project({ id: "web", repository: "acme/web" })],
+        trackers: [
+          fakeTracker({
+            viewerAlias: "@me",
+            getViewer: () => Effect.die("A repository's rule may pick another account."),
+            listIssues: (input) =>
+              Effect.sync(() => {
+                viewers.push(input.involvement === "all" ? null : input.viewer);
+                return { items: [], nextCursor: null };
+              }),
+            getIssue: () =>
+              Effect.fail(
+                new IssueTrackerError({
+                  tracker: GITHUB,
+                  operation: "getIssue",
+                  reason: "unauthenticated",
+                  detail,
+                }),
+              ),
+          }),
+        ],
+      });
+      yield* service.list({ state: "open", involvement: "assigned" });
+      expect(viewers).toEqual(["@me"]);
+      const refused = yield* service
+        .detail({ projectId: "web" as ProjectId, tracker: GITHUB, scope: "acme/web", key: "1" })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "IssueUnavailableError", message: detail });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("reads another repository on the same host but refuses to write to it", () =>
     Effect.gen(function* () {
       const writes: string[] = [];

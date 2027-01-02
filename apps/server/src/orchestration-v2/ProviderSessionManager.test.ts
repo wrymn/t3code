@@ -39,6 +39,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -3411,6 +3412,92 @@ it.effect.each([
       assert.equal(replacement.providerSession.cwd, reopen ? cwd : runtimePolicy.cwd);
       assert.strictEqual(yield* manager.open(moved), replacement);
     }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000, capabilities })));
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect(
+  "reopens an exclusive session when the repository's chosen account changes or signs in again",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const threadId = ThreadId.make("thread-changed-account");
+        const providerSessionId = idAllocator.derive.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+          ],
+        });
+        const input = { threadId, providerSessionId, modelSelection, runtimePolicy };
+        const openAs = (account: string, token: string) =>
+          manager.open({
+            ...input,
+            runtimePolicy: {
+              ...runtimePolicy,
+              environment: { GH_TOKEN: Redacted.make(token, { label: `github.com/${account}` }) },
+            },
+          });
+        const unchosen = yield* manager.open(input);
+        const work = yield* openAs("work", "token-1");
+        assert.notStrictEqual(work, unchosen);
+        assert.strictEqual(yield* openAs("work", "token-1"), work);
+        // Signing in again may have revoked the token the process holds.
+        const renewed = yield* openAs("work", "token-2");
+        assert.notStrictEqual(renewed, work);
+        assert.notStrictEqual(yield* openAs("other", "token-2"), renewed);
+      }).pipe(
+        Effect.provide(
+          layerTest({ state, idleTimeoutMs: 60_000, capabilities: ExclusiveCapabilities }),
+        ),
+      );
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+// regression: #63514 background work must survive a renewed token of the same account
+it.effect("keeps an exclusive session's background work when only its token is renewed", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    yield* Effect.gen(function* () {
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadId = ThreadId.make("thread-renewed-token");
+      const providerSessionId = idAllocator.derive.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      const openAs = (account: string, token: string) =>
+        manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy: {
+            ...runtimePolicy,
+            environment: { GH_TOKEN: Redacted.make(token, { label: `github.com/${account}` }) },
+          },
+        });
+      const work = yield* openAs("work", "token-1");
+      assert.strictEqual(yield* openAs("work", "token-2"), work);
+      assert.notStrictEqual(yield* openAs("other", "token-2"), work);
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 60_000,
+          capabilities: ExclusiveCapabilities,
+          hasPendingBackgroundWork: Effect.succeed(true),
+        }),
+      ),
+    );
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

@@ -128,6 +128,8 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv, Pa
         instanceId,
         driver: COPILOT_PROVIDER,
         getCapabilities: () => Effect.succeed(CopilotProviderCapabilities),
+        // Copilot would sign in with a GH_TOKEN, so it gets one only beside its own token.
+        ignoresEnvironment: !processEnv.COPILOT_GITHUB_TOKEN,
         planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
         loadModule: () => import("./adapter.ts"),
         create: ({ makeCopilotAdapter }) =>

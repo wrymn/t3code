@@ -975,6 +975,7 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
                 appRunOrdinal: 0,
               },
               providerThreadTurns: turns,
+              runtimePolicy: () => Effect.succeed(policy),
             })
             .pipe(
               Effect.tap((snapshot) =>

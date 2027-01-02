@@ -22,13 +22,17 @@ const appSignedOut = Layer.mock(GitHubAppSignIn.GitHubAppSignIn)({
   invalidate: () => Effect.void,
 });
 
-it.effect("keeps branch deletion on the credential that passed source repository permissions", () =>
+it.effect.each([
+  ["the credential that passed source repository permissions", false],
+  ["the account chosen for the fork that holds it", true],
+] as const)("keeps branch deletion on %s", ([, forkRuled]) =>
   Effect.gen(function* () {
     let activeToken = "account-a";
     const requests: Array<{ operation: string; authorization: string | undefined }> = [];
     const credentials = Layer.succeed(
       GitHubCredentials.GitHubCredentials,
       GitHubCredentials.GitHubCredentials.of({
+        hasRule: (_host, repository) => Effect.succeed(forkRuled && repository === "fork/web"),
         get: (host) =>
           Effect.sync(() => ({
             host,
@@ -36,7 +40,15 @@ it.effect("keeps branch deletion on the credential that passed source repository
             source: "gh" as const,
             fingerprint: `${host}:${activeToken}`,
           })),
-        saved: () => Effect.succeedNone,
+        saved: (host, repository) =>
+          forkRuled && repository === "fork/web"
+            ? Effect.succeedSome({
+                host,
+                token: Redacted.make("fork-login"),
+                source: "gh" as const,
+                fingerprint: `${host}:fork-login`,
+              })
+            : Effect.succeedNone,
         fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
         invalidate: () => Effect.void,
       }),
@@ -63,7 +75,7 @@ it.effect("keeps branch deletion on the credential that passed source repository
                     headRefName: "feature",
                     baseRefName: "main",
                     headRefOid: "abc123",
-                    headRepository: { id: "FORK_REPO" },
+                    headRepository: { id: "FORK_REPO", nameWithOwner: "fork/web" },
                   },
                 },
               },
@@ -151,8 +163,7 @@ it.effect("keeps branch deletion on the credential that passed source repository
         "Bearer account-a",
         "Bearer account-a",
         "Bearer account-a",
-        "Bearer account-a",
-        "Bearer account-a",
+        ...Array.from({ length: 2 }, () => (forkRuled ? "Bearer fork-login" : "Bearer account-a")),
       ],
     );
   }),

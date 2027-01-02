@@ -216,7 +216,7 @@ export interface SourceControlHostCredentials {
   readonly appSignIn?: SourceControlAppSignIn;
   /**
    * The CLI holds several logins per host and the server reads each repository as the one
-   * `hostAccountsFor` picks, so Settings can choose a login per owner and per repository.
+   * `hostAccountFor` picks, so Settings can choose a login per owner and per repository.
    */
   readonly accountRules?: boolean;
 }
@@ -254,27 +254,33 @@ export const HostAccountChoice = Schema.Struct({
   repositories: Schema.optionalKey(Schema.Record(AccountRuleKey, TrimmedNonEmptyString)),
 });
 
+/** A login Settings name for a repository, and whether its own or its owner's rule names it. */
+export interface ChosenHostAccount {
+  readonly account: string;
+  readonly ruled: boolean;
+}
+
 /**
- * The logins Settings choose for a repository on a host, given as `owner/name` or just its owner,
- * most specific first: the repository's own rule, its owner's, then the host's pinned account.
- * None leaves the choice to the CLI; a login the CLI no longer holds gives way to the next.
+ * The login Settings name for a repository on a host, given as `owner/name` or just its owner:
+ * the repository's own rule, else its owner's, else the host's pinned account. None leaves the
+ * choice to the CLI. A named login the CLI no longer holds is an error to its readers, never a
+ * reason to try the next: that would act as an account the user did not choose.
  */
-export function hostAccountsFor(
+export function hostAccountFor(
   choice: HostAccountChoice | undefined,
   repository: string | null | undefined,
-): ReadonlyArray<string> {
+): ChosenHostAccount | undefined {
   const key = repository?.trim().toLowerCase();
   const owner = key?.split("/")[0];
-  const chosen = [
-    key && key.includes("/") && choice?.repositories && Object.hasOwn(choice.repositories, key)
+  const rule =
+    (key && key.includes("/") && choice?.repositories && Object.hasOwn(choice.repositories, key)
       ? choice.repositories[key]
-      : undefined,
-    owner && choice?.owners && Object.hasOwn(choice.owners, owner)
+      : undefined) ??
+    (owner && choice?.owners && Object.hasOwn(choice.owners, owner)
       ? choice.owners[owner]
-      : undefined,
-    choice?.account,
-  ].filter((account): account is string => account !== undefined);
-  return [...new Set(chosen)];
+      : undefined);
+  if (rule !== undefined) return { account: rule, ruled: true };
+  return choice?.account === undefined ? undefined : { account: choice.account, ruled: false };
 }
 export type HostAccountChoice = typeof HostAccountChoice.Type;
 
@@ -1051,14 +1057,22 @@ export function makeSourceControlDefinitionRegistry(
   };
 }
 
+/** None when what is saved does not decode, so a caller that must not miss a choice can stop. */
+export function decodeSourceControlHostSettings<S extends SourceControlHostSettingsSchema>(
+  schema: S,
+  saved: unknown,
+) {
+  const decode = Schema.decodeUnknownOption(schema as Schema.Decoder<S["Type"]>);
+  return decode(saved ?? {});
+}
+
 export function readSourceControlHostSettings<S extends SourceControlHostSettingsSchema>(
   schema: S,
   saved: unknown,
 ): S["Type"] {
-  const decode = Schema.decodeUnknownOption(schema as Schema.Decoder<S["Type"]>);
-  const decoded = decode(saved ?? {});
+  const decoded = decodeSourceControlHostSettings(schema, saved);
   if (decoded._tag === "Some") return decoded.value;
-  const fallback = decode({});
+  const fallback = decodeSourceControlHostSettings(schema, {});
   if (fallback._tag === "Some") return fallback.value;
   throw new Error("A source control host settings schema must decode an empty object.");
 }

@@ -134,6 +134,7 @@ function gitHubProviderFailure(
     case "GitHubCliMissingError":
       return { reason: "missing-tool" };
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "SettingsSecretUnresolvedError":
     case "GitHubApiAuthenticationError":
@@ -371,7 +372,9 @@ export const make = Effect.gen(function* () {
       operation,
       ...gitHubProviderFailure(error),
       detail:
-        error._tag === "GitHubCliMissingError" && GitHubCredentials.isGitHubDotCom(error.host)
+        error._tag === "GitHubCliMissingError" &&
+        error.account === undefined &&
+        GitHubCredentials.isGitHubDotCom(error.host)
           ? GITHUB_DOT_COM_CREDENTIAL_MISSING
           : error.message,
       cause: error,

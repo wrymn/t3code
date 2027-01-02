@@ -11,8 +11,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -55,6 +56,7 @@ export const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeil
 export const RuntimePolicyV2Error = Schema.Union([
   RuntimePolicyResolveError,
   RuntimePolicyAboveCeilingError,
+  SourceControlAccountUnavailableError,
 ]);
 export type RuntimePolicyV2Error = typeof RuntimePolicyV2Error.Type;
 
@@ -71,6 +73,8 @@ export interface RuntimePolicyV2Shape {
     readonly thread: OrchestrationV2AppThread;
     readonly modelSelection: ModelSelection;
     readonly includeWorkspace?: boolean;
+    /** Where the agent runs, if not in the thread's own directory. */
+    readonly cwd?: string | undefined;
   }) => Effect.Effect<ProviderAdapter.ProviderAdapterRuntimePolicy, RuntimePolicyV2Error>;
 }
 
@@ -143,10 +147,8 @@ export const layerFromProjectStore: Layer.Layer<
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
-    const serverSettings = yield* ServerSettings.ServerSettingsService;
-    const { managedPolicy } = serverSettings;
+    const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
-    const windows = yield* HostProcess.isWindows;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
@@ -156,6 +158,7 @@ export const layerFromProjectStore: Layer.Layer<
             ? undefined
             : (yield* instance.snapshot.getSnapshot).supportedRuntimeModes;
         const cwd =
+          input.cwd ??
           input.thread.worktreePath ??
           (yield* projects.get(input.thread.projectId).pipe(
             Effect.mapError(
@@ -201,20 +204,12 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        // A GitHub token set on the provider instance itself names who that agent is.
-        const readEnvironment = serverSettings.getSettings.pipe(
-          Effect.map((settings) =>
-            (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
-              (variable) => {
-                // Windows reads variable names without regard to case.
-                const name = windows ? variable.name.toUpperCase() : variable.name;
-                return name === "GH_TOKEN" || name === "GITHUB_TOKEN";
-              },
-            ),
-          ),
-          Effect.orElseSucceed(() => false),
-          Effect.flatMap((instanceSetsToken) =>
-            instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
+        const readEnvironment = mergeProviderInstanceEnvironment(instance?.environment, {}).pipe(
+          Effect.flatMap((variables) =>
+            agentEnvironment.forCheckout(cwd, {
+              variables,
+              ignored: instance?.orchestrationAdapter.ignoresEnvironment,
+            }),
           ),
         );
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {

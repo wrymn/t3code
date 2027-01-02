@@ -19,6 +19,14 @@ import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import type * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import {
+  type AgentEnvironmentOptions,
+  SourceControlAccountUnavailableError,
+  type SourceControlDriverInstance,
+} from "@t3tools/source-control-core/server/driver";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as AgentSourceControlEnvironment from "./AgentSourceControlEnvironment.ts";
+import { SourceControlDrivers } from "./builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
 import * as SourceControlRepositoryService from "./SourceControlRepositoryService.ts";
 
@@ -61,6 +69,7 @@ function layer(input: {
   readonly provider?: SourceControlProvider.SourceControlProvider["Service"];
   readonly git?: Partial<GitVcsDriver.GitVcsDriver["Service"]>;
   readonly fileSystem?: FileSystem.FileSystem;
+  readonly accounts?: Layer.Layer<AgentSourceControlEnvironment.AgentSourceControlEnvironment>;
 }) {
   const provider = input.provider ?? makeProvider();
   const baseGitLayer = GitVcsDriver.layer.pipe(
@@ -68,6 +77,7 @@ function layer(input: {
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   const layerService = SourceControlRepositoryService.layer.pipe(
+    Layer.provide(input.accounts ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(
       Layer.succeed(
         SourceControlProviderRegistry.SourceControlProviderRegistry,
@@ -600,6 +610,62 @@ it.effect("publishes to the remote name returned by ensureRemote", () => {
                 setUpstream: true,
               };
             }),
+        },
+      }),
+    ),
+  );
+});
+
+it.effect("publishes as the account chosen for the new repository, or pushes nothing", () => {
+  const asked: Array<AgentEnvironmentOptions | undefined> = [];
+  const github = {
+    agentEnvironment: (_cwd, options) => {
+      asked.push(options);
+      return Effect.fail(new SourceControlAccountUnavailableError({ detail: "work signed out." }));
+    },
+  } as Partial<SourceControlDriverInstance> as SourceControlDriverInstance;
+  // A folder that had no remote until now, as the resolver may still remember it.
+  const accounts = AgentSourceControlEnvironment.layer.pipe(
+    Layer.provide(
+      Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
+        resolve: () => Effect.succeed(null),
+      }),
+    ),
+    Layer.provide(
+      Layer.succeed(SourceControlDrivers, {
+        kinds: [],
+        get: (kind) => Effect.succeed(kind === "github" ? github : null),
+        loaded: () => [],
+      }),
+    ),
+  );
+  return Effect.gen(function* () {
+    const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+    const refused = yield* service
+      .publishRepository({
+        cwd: "/workspace",
+        provider: SourceControlProviderKind.make("github"),
+        repository: "octocat/t3code",
+        visibility: "private",
+        protocol: "https",
+      })
+      .pipe(Effect.flip);
+    assert.include(refused.message, "Created octocat/t3code");
+    assert.include(refused.message, "work signed out.");
+    assert.deepEqual(
+      asked.map((options) => options?.destinations),
+      [[{ host: "github.com", repository: "octocat/t3code" }]],
+    );
+  }).pipe(
+    Effect.provide(
+      layer({
+        accounts,
+        git: {
+          execute: () => Effect.succeed({ ...processOutput(), stdout: `${CLONE_URLS.url}\n` }),
+          pushCurrentBranch: Effect.fnUntraced(function* (cwd, _branch, options) {
+            yield* (yield* GitVcsDriver.PushEnvironment)(cwd, options?.remoteName ?? undefined);
+            return yield* Effect.die("The push started.");
+          }),
         },
       }),
     ),

@@ -409,6 +409,9 @@ export class ProviderSessionManagerV2 extends Context.Service<
 
 interface LiveSessionEntry {
   readonly openedCwd: string | null;
+  /** Whose forge login the process was started with. */
+  readonly openedAccountKey: string;
+  readonly openedEnvironmentKey: string;
   readonly attachedThreadIds: ReadonlySet<ThreadId>;
   readonly lastDetachedThreadId?: ThreadId;
   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
@@ -4343,9 +4346,31 @@ export const layerWithOptions = (
                 !existing.supportsMultipleProviderThreads &&
                 existing.attachedThreadIds.has(input.threadId) &&
                 existing.openedCwd !== cwd;
+              // Its process keeps the forge login it started with, which Settings no longer choose.
+              const accountKey = ProviderAdapter.runtimePolicyEnvironmentAccountKey(
+                input.runtimePolicy,
+              );
+              const accountChanged =
+                existing !== undefined &&
+                !existing.supportsMultipleProviderThreads &&
+                existing.attachedThreadIds.has(input.threadId) &&
+                existing.openedAccountKey !== accountKey;
+              // Signing in again replaces a token that may be revoked. Background work outranks that:
+              // it keeps the same account's old token until it ends.
+              const environmentKey = ProviderAdapter.runtimePolicyEnvironmentKey(
+                input.runtimePolicy,
+              );
+              const tokenRenewed =
+                existing !== undefined &&
+                !existing.supportsMultipleProviderThreads &&
+                existing.attachedThreadIds.has(input.threadId) &&
+                existing.openedEnvironmentKey !== environmentKey &&
+                !(yield* existing.runtime.hasPendingBackgroundWork ?? Effect.succeed(false));
+              const launchChanged = workspaceChanged || accountChanged;
               if (
                 existing &&
-                (workspaceChanged ||
+                (launchChanged ||
+                  tokenRenewed ||
                   (existing.superseded && (yield* Deferred.isDone(existing.superseded))))
               ) {
                 // Pins such as a listening dev server must not keep a new turn on a stale catalog or directory.
@@ -4354,16 +4379,21 @@ export const layerWithOptions = (
                   reason: "manual_shutdown",
                   detail: workspaceChanged
                     ? "The thread's working directory changed."
-                    : `Provider instance ${existing.runtime.instanceId} was reconfigured.`,
+                    : accountChanged
+                      ? "The account chosen for the thread's repository changed."
+                      : tokenRenewed
+                        ? "The account chosen for the thread's repository signed in again."
+                        : `Provider instance ${existing.runtime.instanceId} was reconfigured.`,
                   keepIfBusyOtherThan: { providerThreadIds: [], throughRunOrdinal: 0 },
                 });
                 existing = (yield* Ref.get(sessions)).get(key);
-                if (workspaceChanged && existing !== undefined) {
+                if (launchChanged && existing !== undefined) {
                   return yield* new ProviderSessionOpenError({
                     instanceId: target.instanceId,
                     providerSessionId: target.providerSessionId,
-                    cause:
-                      "The session is still busy in the previous working directory. Retry when the turn finishes.",
+                    cause: workspaceChanged
+                      ? "The session is still busy in the previous working directory. Retry when the turn finishes."
+                      : "The session is still busy as the repository's previous account. Retry when the turn finishes.",
                   });
                 }
               }
@@ -4510,6 +4540,8 @@ export const layerWithOptions = (
                   .supportsMultipleProviderThreadsPerSession;
               const entry: LiveSessionEntry = {
                 openedCwd: cwd,
+                openedAccountKey: accountKey,
+                openedEnvironmentKey: environmentKey,
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),
                 mcpCredentialIdByThread:

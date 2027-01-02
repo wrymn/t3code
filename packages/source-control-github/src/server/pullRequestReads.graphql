@@ -1157,6 +1157,7 @@ query PullRequestBranchToDelete($owner: String!, $name: String!, $number: Int!) 
       headRefOid
       headRepository {
         id
+        nameWithOwner
       }
     }
   }

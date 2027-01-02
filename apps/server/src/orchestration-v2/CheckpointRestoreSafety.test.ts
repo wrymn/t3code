@@ -20,6 +20,8 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -604,6 +606,26 @@ it.effect.each([
     );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it("tells the user which account a refused rollback needs", () => {
+  const threadId = ThreadId.make("thread:refused");
+  const providerThreadId = ProviderThreadId.make("provider-thread:refused");
+  const checkpointId = CheckpointId.make("checkpoint:refused");
+  const refusal = new SourceControlAccountUnavailableError({ detail: "work is signed out." });
+  const cause = new ProviderAdapter.ProviderAdapterRollbackThreadError({
+    driver: ProviderDriverKind.make("codex"),
+    providerThreadId,
+    cause: refusal,
+  });
+  const error = new CheckpointRollbackService.CheckpointRollbackExecutionError({
+    reason: "unexpected-failure",
+    threadId,
+    providerThreadId,
+    checkpointId,
+    cause,
+  });
+  assert.equal(CheckpointRollbackService.rollbackFailureClientMessage(error), refusal.message);
+});
 
 it.effect("lets rollback recreate a worktree storage cleanup removed", () =>
   Effect.gen(function* () {

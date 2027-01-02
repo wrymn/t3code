@@ -8200,7 +8200,6 @@
   "9b0330fdb23be18a": ["Modellen är inte tillgänglig på ", ["environments"], "."],
   "d66fb5526257009b": "Genomsöker…",
   "9c8ace2d70d93be6": [["variable"], " är satt på servern och åsidosätter det här valet."],
-  "db250ece72d9837f": ["Den valda inloggningen är utloggad, så den aktiva ", ["cli"], "-inloggningen används."],
   "0e943684150dec45": "Kommer snart",
   "99dc2bc33b72657d": "Konton",
   "21ea2281d6013397": ["Logga in med ", ["command"], " på servern och sök sedan igen."],
@@ -8215,7 +8214,6 @@
   "1cf0e73dd95a3fe8": ["Undantag · ", ["host"]],
   "6367e99221dba606": "Undantag",
   "b393cf6dbb6ba5c4": "Använd en annan inloggning för en ägare eller ett repo.",
-  "2937d6ac1965dbfe": "Utloggad. Använder standard.",
   "84fc1036293dd1e9": "Ta bort undantag",
   "0f0ef7cfca80f398": "Lägg till undantag",
   "5afcbb0254e5ad1a": "Repoägare",
@@ -8392,5 +8390,8 @@
   "57dc123a383c3d0f": [["count"], " arbetar"],
   "2489aef3d8315cca": "Visar dess begäran i kaptenens chatt",
   "883a983b7d95bde8": "Leder den här tråden",
-  "62231e7cc643ba4d": "Starta en vanlig tråd"
+  "62231e7cc643ba4d": "Starta en vanlig tråd",
+  "9288c61f1db2c95f": ["Den valda inloggningen är utloggad och ingen annan används i dess ställe. Logga in på den igen med ", ["cli"], " eller välj en annan."],
+  "98bfa199bea38636": "Utloggad. Logga in igen eller välj en annan.",
+  "6c12617533edc0e4": [["variable"], " är satt på servern och används om ingen inloggning är vald här eller för ägaren."]
 }

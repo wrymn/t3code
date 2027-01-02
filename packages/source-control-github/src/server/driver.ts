@@ -76,12 +76,10 @@ export const makeIsRepositoryStarred = Effect.gen(function* () {
     function* (host: string, repository: string) {
       const path = starredPath(repository);
       if (path === undefined) return false;
-      const response = yield* api.rest({
-        host,
-        operation: "isRepositoryStarred",
-        path,
-        allowReserve: false,
-      });
+      const response = yield* api.withRepositoryAccount(
+        { host, repository },
+        api.rest({ host, operation: "isRepositoryStarred", path, allowReserve: false }),
+      );
       return response.status === 204;
     },
     Effect.orElseSucceed(() => false),
@@ -95,7 +93,10 @@ export const makeStarRepository = Effect.gen(function* () {
     function* (host: string, repository: string) {
       const path = starredPath(repository);
       if (path === undefined) return false;
-      const response = yield* api.rest({ host, operation: "starRepository", method: "PUT", path });
+      const response = yield* api.withRepositoryAccount(
+        { host, repository },
+        api.rest({ host, operation: "starRepository", method: "PUT", path }),
+      );
       return response.status === 204;
     },
     Effect.orElseSucceed(() => false),

@@ -227,6 +227,7 @@ function harness(input: {
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(GitHubCredentials.GitHubCredentials, {
+          hasRule: () => Effect.succeed(false),
           get:
             input.credential ??
             ((host) =>
@@ -532,7 +533,9 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
   it.effect.each([
     { source: "settings" as const, advice: "token saved in Settings" },
     { source: "env" as const, advice: "environment token" },
-  ])("points at the $source token when GitHub refuses it", ({ source, advice }) => {
+    // GH_TOKEN cannot stand in for a chosen login, so it is not suggested either.
+    { source: "gh" as const, account: "work", advice: "refused the login work" },
+  ])("points at the $source token when GitHub refuses it", ({ source, advice, account }) => {
     const { layer } = harness({
       remotes,
       credential: (host) =>
@@ -540,6 +543,7 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
           host,
           token: Redacted.make("expired"),
           source,
+          ...(account === undefined ? {} : { account }),
           fingerprint: "fp",
         }),
       graphql: () => new Response(encodeJson({ message: "Bad credentials" }), { status: 401 }),
@@ -553,7 +557,7 @@ describe("GitHubSourceControlProvider change request lookups by head", () => {
       const error = yield* Fiber.join(refused);
       assert.strictEqual(error.reason, "unauthenticated");
       assert.include(error.detail, advice);
-      assert.notInclude(error.detail, "gh auth login");
+      assert.notInclude(error.detail, account === undefined ? "gh auth login" : "GH_TOKEN");
     }).pipe(Effect.provide(layer));
   });
 
@@ -701,9 +705,15 @@ describe("GitHubSourceControlProvider writes", () => {
     "creates a repository under its organization and refuses an address on another host",
     () => {
       const requests: Array<string> = [];
+      const accountsOf: Array<string | null> = [];
       const { layer } = harness({
         remotes: "",
         api: {
+          withRepositoryAccount: ({ repository }, effect) =>
+            Effect.suspend(() => {
+              accountsOf.push(repository);
+              return effect;
+            }),
           rest: (input) =>
             Effect.sync(() => {
               requests.push(`${input.method ?? "GET"} ${input.path}`);
@@ -730,6 +740,15 @@ describe("GitHubSourceControlProvider writes", () => {
           sshUrl: "git@github.com:acme/new.git",
         });
         assert.deepStrictEqual(requests, ["GET user", "POST orgs/acme/repos"]);
+        // A rule can already name the new repository itself, not only its owner.
+        assert.deepStrictEqual([...new Set(accountsOf)], ["acme/new"]);
+
+        // A bare name belongs to the signed-in account, whose repository can have a rule too.
+        requests.length = 0;
+        accountsOf.length = 0;
+        yield* gh.createRepository({ cwd: "/repo", repository: "web", visibility: "private" });
+        assert.deepStrictEqual(requests, ["GET user", "GET user", "POST user/repos"]);
+        assert.deepStrictEqual(accountsOf, ["me/web", "me/web"]);
 
         requests.length = 0;
         yield* Effect.flip(

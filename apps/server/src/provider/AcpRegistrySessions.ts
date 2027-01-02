@@ -216,7 +216,9 @@ const make = Effect.gen(function* () {
               message:
                 cause._tag === "NativeHistoryUnsupportedError"
                   ? "This agent can resume the session but cannot load its history."
-                  : "Could not import the ACP session history.",
+                  : cause._tag === "SourceControlAccountUnavailableError"
+                    ? cause.message
+                    : "Could not import the ACP session history.",
               threadId,
               cause,
             }),

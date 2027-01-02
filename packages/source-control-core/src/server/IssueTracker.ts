@@ -111,6 +111,9 @@ export interface IssueTrackerApi {
   readonly kind: IssueTrackerKind;
   readonly capabilities: IssueCapabilities;
 
+  /** What `listIssues` takes as the `viewer` for whoever it runs as, so none has to be read. */
+  readonly viewerAlias?: string;
+
   /** The signed-in account, which is what involvement filtering compares against. */
   readonly getViewer: (input: {
     readonly cwd: string;

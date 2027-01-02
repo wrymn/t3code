@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest"
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
@@ -10,7 +11,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { DEFAULT_SERVER_SETTINGS, SecretProviderKind } from "@t3tools/contracts/settings";
-import { VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
+import { VcsProcessSpawnError, VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
@@ -42,8 +43,7 @@ function harness(
   signedOut: ReadonlyArray<string> = [],
   tokens: Record<string, string> = {},
   activeLogin: string | null = "personal",
-  tokenFailure?: "timeout" | "--hostname" | "--user",
-  loginAtDefaultLookup = activeLogin,
+  tokenFailure?: "missing" | "timeout" | "--hostname" | "--user",
 ) {
   const calls: Array<ReadonlyArray<string>> = [];
   const answer: SourceControlHost.SourceControlHost["Service"]["process"]["run"] = (input) =>
@@ -68,7 +68,6 @@ function harness(
           stderrTruncated: false,
         };
       }
-      if (!input.args.includes("--user")) activeLogin = loginAtDefaultLookup;
       const user = input.args[input.args.indexOf("--user") + 1];
       if (input.args.includes("--user") && user !== undefined && signedOut.includes(user)) {
         return {
@@ -108,18 +107,31 @@ function harness(
       };
     });
   const run: typeof answer = (input) =>
-    tokenFailure === "timeout" && input.args[0] === "auth"
-      ? Effect.sync(() => calls.push(input.args)).pipe(
-          Effect.andThen(
-            new VcsProcessTimeoutError({
-              operation: input.operation,
-              command: "gh",
-              cwd: "/",
-              timeoutMs: 10_000,
+    tokenFailure === "missing"
+      ? Effect.fail(
+          new VcsProcessSpawnError({
+            operation: input.operation,
+            command: "gh",
+            cwd: "/",
+            cause: PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
             }),
-          ),
+          }),
         )
-      : answer(input);
+      : tokenFailure === "timeout" && input.args[0] === "auth"
+        ? Effect.sync(() => calls.push(input.args)).pipe(
+            Effect.andThen(
+              new VcsProcessTimeoutError({
+                operation: input.operation,
+                command: "gh",
+                cwd: "/",
+                timeoutMs: 10_000,
+              }),
+            ),
+          )
+        : answer(input);
   const layer = GitHubCredentials.layer.pipe(
     Layer.provideMerge(
       TestSourceControlHost.layer({
@@ -147,6 +159,36 @@ describe("GitHubCredentials", () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it.effect("does not suggest GH_TOKEN for a chosen account when gh is missing", () => {
+    const { layer } = harness(
+      { "github.com": { owners: { acme: "work" } } },
+      [],
+      {},
+      null,
+      "missing",
+    );
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const chosen = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(chosen._tag).toBe("GitHubCliMissingError");
+      expect(chosen.message).toContain("No GitHub credential for work on github.com: install");
+      expect(chosen.message).not.toContain("GH_TOKEN");
+      const unchosen = yield* Effect.flip(credentials.get("github.com", "free/web"));
+      expect(unchosen.message).toContain("GH_TOKEN");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("finds a repository's rule however the caller spells the repository", () => {
+    const { layer } = harness({ "github.com": { repositories: { "acme/web": "work" } } });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      for (const repository of ["acme/web", " Acme/Web ", "github.com/acme/web", "acme//web/"]) {
+        expect((yield* credentials.get("github.com", repository)).account).toBe("work");
+        expect(yield* credentials.hasRule("github.com", repository)).toBe(true);
+      }
+    }).pipe(Effect.provide(layer));
   });
 
   it.effect("lets an environment token win over a pinned account, as gh does", () => {
@@ -203,9 +245,9 @@ describe("GitHubCredentials", () => {
   });
 
   it.effect(
-    "resolves repository, owner, host and active credentials in order, skipping stale rules",
+    "acts as the login the most specific choice names, and as no other when it is signed out",
     () => {
-      const { layer } = harness(
+      const { layer, calls } = harness(
         {
           "github.com": {
             account: "personal",
@@ -226,18 +268,20 @@ describe("GitHubCredentials", () => {
             .pipe(Effect.map((credential) => Redacted.value(credential.token)));
         expect(yield* tokenFor("GitHub.com", "Acme/Handbook")).toBe("token-for-docs");
         expect(yield* tokenFor("github.com", "acme/web")).toBe("token-for-work");
-        expect(yield* tokenFor("github.com", "acme/legacy")).toBe("token-for-work");
-        expect(yield* tokenFor("github.com", "departed/web")).toBe("token-for-personal");
         expect(yield* tokenFor("github.com", "other/web")).toBe("token-for-personal");
         expect(yield* tokenFor("github.com", "constructor/repo")).toBe("token-for-personal");
-        expect(yield* tokenFor("ghe.example.test", "acme/web")).toBe("active-token");
-        // A rule is the reason a login acts, even one naming the host's own login.
-        const ruledFor = (repository: string) =>
-          credentials.get("github.com", repository).pipe(Effect.map((held) => held.ruled === true));
-        expect(yield* ruledFor("acme/web")).toBe(true);
-        expect(yield* ruledFor("departed/web")).toBe(false);
-        expect(yield* ruledFor("other/web")).toBe(false);
-        expect(yield* ruledFor("same/web")).toBe(true);
+        for (const [host, repository] of [
+          ["github.com", "acme/legacy"],
+          ["github.com", "departed/web"],
+          ["ghe.example.test", "acme/web"],
+          ["ghe.example.test", "other/web"],
+        ] as const) {
+          const error = yield* Effect.flip(credentials.get(host, repository));
+          expect(error).toMatchObject({ _tag: "GitHubNotSignedInError", account: "gone" });
+          expect(error.message).toContain("pick another in Settings");
+        }
+        // gh is never asked for whichever login is active.
+        expect(calls.every((args) => args.includes("--user"))).toBe(true);
       }).pipe(Effect.provide(layer));
     },
   );
@@ -252,9 +296,9 @@ describe("GitHubCredentials", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("uses the active login when gh rejects --user for a repository rule", () => {
+  it.effect("uses the active login of a gh without --user only when it is the chosen one", () => {
     const { layer } = harness(
-      { "github.com": { repositories: { "acme/web": "work" } } },
+      { "github.com": { repositories: { "acme/web": "work", "acme/own": "personal" } } },
       [],
       {},
       "personal",
@@ -262,45 +306,80 @@ describe("GitHubCredentials", () => {
     );
     return Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
-      const credential = yield* credentials.get("github.com", "acme/web");
-      expect(Redacted.value(credential.token)).toBe("active-token");
-      expect(credential.account).toBe("personal");
-      expect(credential.ruled).toBeUndefined();
+      const error = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(error._tag).toBe("GitHubCliOutdatedError");
+      const own = yield* credentials.get("github.com", "acme/own");
+      expect(Redacted.value(own.token)).toBe("active-token");
+      expect(own.account).toBe("personal");
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("falls back to the active login when the pinned one is no longer signed in", () => {
+  it.effect("fails when the pinned login is signed out, until Settings drop the choice", () => {
     const { layer, calls } = harness({ "github.com": { account: "gone" } }, ["gone"]);
     return Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
-      const credential = yield* credentials.get("github.com");
-      expect(Redacted.value(credential.token)).toBe("active-token");
-      // The active login served the token, so the pinned one must not be reported as used.
-      expect(credential.account).toBe("personal");
-      expect(calls).toEqual([
-        ["auth", "token", "--hostname", "github.com", "--user", "gone"],
-        ["config", "get", "user", "--host", "github.com"],
-        ["auth", "token", "--hostname", "github.com"],
-        ["config", "get", "user", "--host", "github.com"],
-      ]);
+      const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
+      const error = yield* Effect.flip(credentials.get("github.com"));
+      expect(error).toMatchObject({ _tag: "GitHubNotSignedInError", account: "gone" });
+      expect(calls).toEqual([["auth", "token", "--hostname", "github.com", "--user", "gone"]]);
+
+      yield* settings.update({ sourceControlHosts: { github: { hosts: {} } } });
+      expect(Redacted.value((yield* credentials.get("github.com")).token)).toBe("active-token");
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("does not attribute a fallback token to a rule if gh switches accounts", () => {
+  it.effect("stops using a chosen login that is signed out while its token is cached", () => {
+    const signedOut: Array<string> = [];
+    const { layer, calls } = harness({ "github.com": { owners: { acme: "work" } } }, signedOut);
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const held = yield* credentials.get("github.com", "acme/web");
+      expect(Redacted.value(held.token)).toBe("token-for-work");
+      // GitHub refused the token, as after `gh auth logout` or a revoked grant.
+      signedOut.push("work");
+      yield* credentials.invalidate("github.com");
+      const error = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(error).toMatchObject({ _tag: "GitHubNotSignedInError", account: "work" });
+      expect(calls.every((args) => args.includes("--user"))).toBe(true);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("uses no login when the saved account rules cannot be read", () => {
+    const { layer, calls } = harness({ "github.com": { owners: "work" } as never });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const error = yield* Effect.flip(credentials.get("github.com", "acme/web"));
+      expect(error._tag).toBe("GitHubAccountSettingsUnreadableError");
+      expect(calls).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("puts an owner's rule, though not a pinned account, before host-wide tokens", () => {
+    vi.stubEnv("GH_TOKEN", "from-env");
     const { layer } = harness(
-      { "github.com": { owners: { acme: "work" } } },
-      ["work"],
-      {},
-      "work",
-      undefined,
-      "personal",
+      { "github.com": { account: "personal", owners: { acme: "work", departed: "gone" } } },
+      ["gone"],
+      { "github.com": "saved-token" },
     );
     return Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
-      const credential = yield* credentials.get("github.com", "acme/web");
-      expect(Redacted.value(credential.token)).toBe("active-token");
-      expect(credential.account).toBeUndefined();
-      expect(credential.ruled).toBeUndefined();
+      const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
+      const tokenFor = (repository: string, options?: { readonly loginOnly: boolean }) =>
+        credentials
+          .get("github.com", repository, options)
+          .pipe(Effect.map((held) => Redacted.value(held.token)));
+      expect(yield* tokenFor("acme/web")).toBe("token-for-work");
+      expect((yield* Effect.flip(tokenFor("departed/web")))._tag).toBe("GitHubNotSignedInError");
+      expect(yield* tokenFor("other/web")).toBe("saved-token");
+      // An agent is never handed the host-wide token, so it gets the pinned login itself.
+      expect(yield* tokenFor("other/web", { loginOnly: true })).toBe("active-token");
+
+      yield* settings.update({
+        sourceControlHosts: { github: { tokens: { "github.com": "" } } },
+      });
+      expect(yield* tokenFor("acme/web")).toBe("token-for-work");
+      expect((yield* Effect.flip(tokenFor("departed/web")))._tag).toBe("GitHubNotSignedInError");
+      expect(yield* tokenFor("other/web")).toBe("from-env");
     }).pipe(Effect.provide(layer));
   });
 

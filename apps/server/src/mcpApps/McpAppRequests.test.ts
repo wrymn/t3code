@@ -38,6 +38,7 @@ import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionMana
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as McpAppModelContext from "./McpAppModelContext.ts";
 import * as McpAppRequests from "./McpAppRequests.ts";
 
@@ -301,6 +302,25 @@ describe("McpAppRequests", () => {
         },
       });
     }).pipe(Effect.provide(makeLayer({ mcpApps })));
+  });
+
+  it.effect("says which account to sign in to when the app's thread cannot load again", () => {
+    const { mcpApps } = makeMcpApps();
+    // The adapter keeps its own message and carries the refusal inside.
+    const listTools = () =>
+      Effect.fail(
+        new ProviderAdapter.ProviderAdapterProtocolError({
+          driver,
+          detail: "Failed to list MCP tools.",
+          payload: new SourceControlAccountUnavailableError({ detail: "work is signed out." }),
+        }),
+      );
+    return Effect.gen(function* () {
+      yield* seedAppThread();
+      const requests = yield* McpAppRequests.McpAppRequests;
+      const refused = yield* Effect.flip(requests.toolInfo({ threadId, itemId, name: "refresh" }));
+      assert.equal(refused.message, "work is signed out.");
+    }).pipe(Effect.provide(makeLayer({ mcpApps: { ...mcpApps, listTools } })));
   });
 
   it.effect("reads only the app's provider thread, not those of the thread's subagents", () => {

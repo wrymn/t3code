@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
@@ -35,6 +36,7 @@ import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenanc
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as TurnItemPositionStore from "../orchestration-v2/TurnItemPositionStore.ts";
@@ -43,6 +45,7 @@ import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { SourceControlAccountUnavailableError } from "@t3tools/source-control-core/server/driver";
 import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as AgentSessionImporter from "./AgentSessionImporter.ts";
@@ -243,6 +246,12 @@ const makeImporter = Effect.fn(function* (
     ServerSettings.ServerSettingsService,
     ServerSettingsError
   > = ServerSettings.layerTest(),
+  resolvePolicy: RuntimePolicy.RuntimePolicyV2["Service"]["resolve"] = ({ thread }) =>
+    Effect.succeed({
+      runtimeMode: thread.runtimeMode,
+      interactionMode: thread.interactionMode,
+      cwd: thread.worktreePath,
+    }),
 ) {
   const sql = yield* SqlClient.SqlClient;
   const events = yield* EventStore.EventStoreV2;
@@ -373,6 +382,10 @@ const makeImporter = Effect.fn(function* (
           layerOrchestrator,
           layerProjectService,
           layerAdapterRegistry,
+          Layer.succeed(
+            RuntimePolicy.RuntimePolicyV2,
+            RuntimePolicy.RuntimePolicyV2.of({ resolve: resolvePolicy }),
+          ),
           sinkLayer,
           settings,
           Layer.succeed(IdAllocator.IdAllocatorV2, yield* IdAllocator.IdAllocatorV2),
@@ -874,17 +887,41 @@ it.effect(
             }),
         ),
       );
-      const importer = yield* makeImporter([], Effect.void, (instanceId) =>
-        Effect.sync(() => {
-          resolved.push(instanceId);
-          return adapter;
-        }),
+      let signedOut = true;
+      const environment = {
+        GH_TOKEN: Redacted.make("work-token", { label: "github.com/work" }),
+      };
+      const importer = yield* makeImporter(
+        [],
+        Effect.void,
+        (instanceId) =>
+          Effect.sync(() => {
+            resolved.push(instanceId);
+            return adapter;
+          }),
+        undefined,
+        undefined,
+        ({ thread, cwd }) =>
+          signedOut || cwd !== "/workspace/project"
+            ? Effect.fail(new SourceControlAccountUnavailableError({ detail: "work signed out." }))
+            : Effect.succeed({
+                runtimeMode: thread.runtimeMode,
+                interactionMode: thread.interactionMode,
+                cwd: thread.worktreePath,
+                environment,
+              }),
       );
 
       const importHistory = importer.importNativeHistory({
         threadId,
         workspaceRoot: "/workspace/project",
       });
+
+      // No agent starts while the repository's chosen account is unavailable.
+      expect((yield* Effect.flip(importHistory)).message).toBe("work signed out.");
+      expect(opened).toEqual([]);
+      signedOut = false;
+      resolved.length = 0;
 
       expect((yield* Effect.flip(importHistory))._tag).toBe(
         "ProviderAdapterReadThreadSnapshotError",
@@ -904,7 +941,7 @@ it.effect(
         threadId,
         initialNativeThreadId: source.source.providerSessionId,
         requireExistingSession: true,
-        runtimePolicy: { cwd: "/workspace/project" },
+        runtimePolicy: { cwd: "/workspace/project", environment },
       });
       // Forks keep run-less history only for this origin.
       expect((yield* projections.getThreadRecords(threadId, [])).thread.historyOrigin).toBe(

@@ -96,6 +96,7 @@ const runGitHubStackAction = (
           Layer.provide(
             Layer.mergeAll(
               Layer.succeed(GitHubCredentials.GitHubCredentials, {
+                hasRule: () => Effect.succeed(false),
                 get: (host) =>
                   Effect.succeed({
                     host,

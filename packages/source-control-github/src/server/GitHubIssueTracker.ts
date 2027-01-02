@@ -18,6 +18,7 @@ import {
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,
+  type IssueScopeTarget,
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
@@ -126,6 +127,7 @@ function reasonFor(
     case "GitHubCliMissingError":
       return "missing-tool";
     case "GitHubNotSignedInError":
+    case "GitHubAccountSettingsUnreadableError":
     case "GitHubHostDisabledError":
     case "GitHubApiAuthenticationError":
       return "unauthenticated";
@@ -165,7 +167,12 @@ export const make = Effect.gen(function* () {
         reason: reasonFor(error),
         detail: GraphQLClientError.isGraphQLClientError(error)
           ? `GitHub returned an unreadable ${operation} response.`
-          : FAILURE_DETAIL[reasonFor(error)],
+          : (error._tag === "GitHubNotSignedInError" ||
+                error._tag === "GitHubCliMissingError" ||
+                error._tag === "GitHubApiAuthenticationError") &&
+              error.account !== undefined
+            ? error.message
+            : FAILURE_DETAIL[reasonFor(error)],
         ...("retryAt" in error && error.retryAt !== undefined ? { retryAt: error.retryAt } : {}),
         cause: error,
       });
@@ -243,9 +250,11 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  return {
+  const tracker = {
     kind: KIND,
     capabilities: CAPABILITIES,
+    // Repositories of one host can be read with different accounts.
+    viewerAlias: "@me",
 
     getViewer: (input) =>
       client.IssueViewer({}).pipe(
@@ -668,5 +677,27 @@ export const make = Effect.gen(function* () {
             : Effect.succeed(toIssueCandidates(repository)),
         ),
       ),
+  } satisfies IssueTrackerApi;
+
+  /** Runs as the account Settings chose for the repository the issue is in. */
+  const inScope =
+    <I extends IssueScopeTarget, A>(call: (input: I) => Effect.Effect<A, IssueTrackerError>) =>
+    (input: I) =>
+      api.withRepositoryAccount({ host: input.host, repository: input.scope }, call(input));
+
+  return {
+    ...tracker,
+    listIssues: inScope(tracker.listIssues),
+    getIssueSummaries: inScope(tracker.getIssueSummaries),
+    getIssue: inScope(tracker.getIssue),
+    getIssueLink: inScope(tracker.getIssueLink),
+    getComments: inScope(tracker.getComments),
+    create: inScope(tracker.create),
+    comment: inScope(tracker.comment),
+    update: inScope(tracker.update),
+    setState: inScope(tracker.setState),
+    setReaction: inScope(tracker.setReaction),
+    listTemplates: inScope(tracker.listTemplates),
+    listCandidates: inScope(tracker.listCandidates),
   } satisfies IssueTrackerApi;
 });
